@@ -14,6 +14,20 @@ from sqlalchemy.pool import StaticPool
 from .config import get_settings
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Normalize a database URL to a SQLAlchemy-installable form.
+
+    Railway's ``MYSQL_URL`` uses the bare ``mysql://`` scheme, which makes
+    SQLAlchemy default to the ``MySQLdb`` (mysqlclient) DBAPI -- not installed
+    here (we ship PyMySQL). Rewrite only that bare scheme to ``mysql+pymysql``.
+    Every other URL (``mysql+pymysql://``, sqlite, ...) passes through untouched.
+    """
+    normalized = database_url.strip()
+    if normalized.startswith("mysql://"):
+        return "mysql+pymysql://" + normalized[len("mysql://"):]
+    return normalized
+
+
 def create_engine_from_url(
     database_url: str,
     *,
@@ -22,6 +36,7 @@ def create_engine_from_url(
     pool_recycle_seconds: int = 1800,
 ) -> Engine:
     """Create an engine with resilient pooling for MySQL and sensible test support."""
+    database_url = normalize_database_url(database_url)
     url = make_url(database_url)
     if url.get_backend_name() == "sqlite":
         # StaticPool keeps an in-memory database shared across test sessions.

@@ -54,12 +54,23 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        database_url = os.getenv("DATABASE_URL")
+        # Railway's MySQL plugin exposes MYSQL_URL (bare `mysql://` scheme);
+        # accept it as a fallback so the service works without manually
+        # mirroring it into DATABASE_URL. Local `.env` files keep working
+        # unchanged because an explicit DATABASE_URL still takes precedence.
+        database_url = os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL")
         if not database_url:
             raise RuntimeError(
                 "DATABASE_URL is required. Set it in the environment or backend/.env. "
                 "See backend/.env.example."
             )
+        database_url = database_url.strip()
+        if database_url.startswith("mysql://"):
+            # Bare `mysql://` makes SQLAlchemy default to the MySQLdb
+            # (mysqlclient) DBAPI, which is not installed here -- we ship
+            # PyMySQL. Rewrite to `mysql+pymysql://` (see normalize_database_url
+            # in backend/app/core/database.py, kept inline to avoid a circular import).
+            database_url = "mysql+pymysql://" + database_url[len("mysql://"):]
         jwt_secret_key = os.getenv("JWT_SECRET_KEY")
         if (
             not jwt_secret_key

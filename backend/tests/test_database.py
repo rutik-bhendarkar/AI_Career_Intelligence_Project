@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 
+from backend.app.core.database import create_engine_from_url, normalize_database_url
 from backend.app.models import (
     CareerGoal,
     CareerPrediction,
@@ -27,6 +28,27 @@ EXPECTED_TABLES = {
     "interview_results", "career_snapshots", "career_goals", "goal_progress",
     "career_health", "mentor_conversations", "mentor_memory", "reports",
 }
+
+
+def test_bare_mysql_url_is_normalized_to_pymysql_driver():
+    assert (
+        normalize_database_url("mysql://user:password@host:3306/database")
+        == "mysql+pymysql://user:password@host:3306/database"
+    )
+    # Engine construction must pick the PyMySQL DBAPI, never MySQLdb.
+    engine = create_engine_from_url("mysql://user:password@host:3306/database")
+    try:
+        assert engine.url.get_backend_name() == "mysql"
+        assert engine.url.get_driver_name() == "pymysql"
+        assert engine.driver == "pymysql"
+    finally:
+        engine.dispose()
+    # Already-qualified and non-MySQL URLs pass through untouched.
+    assert (
+        normalize_database_url("mysql+pymysql://user:password@host:3306/database")
+        == "mysql+pymysql://user:password@host:3306/database"
+    )
+    assert normalize_database_url("sqlite+pysqlite:///:memory:") == "sqlite+pysqlite:///:memory:"
 
 
 def test_database_connection(engine):
