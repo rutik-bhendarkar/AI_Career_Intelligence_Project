@@ -1,0 +1,6 @@
+role,role_group,seniority,experience_years,salary_lpa
+data analyst,Data & Analytics,Entry,0.08,0.11
+data scientist,Data & Analytics,Intermediate,0.32,0.28
+ai engineer,AI & Machine Learning,Intermediate,0.32,0.33
+senior ai engineer,,,0.0,0.0
+ai architect,,,0.0,0.0

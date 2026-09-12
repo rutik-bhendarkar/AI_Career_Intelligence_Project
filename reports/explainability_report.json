@@ -1,0 +1,18 @@
+{
+  "target_role": "machine learning engineer",
+  "overlap_percentage": 0.0,
+  "matched_skills": [],
+  "missing_skills": [
+    "python ml flask docker aws",
+    "python scikit learn flask"
+  ],
+  "extra_skills": [
+    "pandas",
+    "python",
+    "scikit learn",
+    "sql"
+  ],
+  "reason_text": "Because your profile contains No strong direct skill match, which overlap with 0.0% of successful Machine Learning Engineer profiles.",
+  "gap_text": "Missing python ml flask docker aws, python scikit learn flask.",
+  "gemini_explanation": "Here is a clear, concise breakdown for your dashboard:\n\n### 1. Why this role was suggested\nThis role was recommended because your background in programming and data analysis provides a natural pathway into Machine Learning. Currently, your profile shows a **0.0% direct skill overlap** with fully matched Machine Learning Engineer profiles due to specific deployment requirements, but your foundation makes this a realistic target role.\n\n### 2. Why your current profile fits partially\nYou already have strong foundational skills in **Python, Scikit-learn, Pandas, and SQL**. These essential tools cover the data manipulation and machine learning basics needed to build core models.\n\n### 3. Which missing skills matter most\nTo bridge the gap to a production-ready role, the top missing skills to focus on are **Flask, Docker, and AWS**. Employers need these skills to package, containerize, and deploy your models to the cloud.\n\n### 4. What you should do next\nBuild an end-to-end portfolio project: take a model built with **Python and Scikit-learn**, turn it into a web API using **Flask**, containerize it with **Docker**, and deploy it on **AWS**.\n\n***\n\n**You already have the core modeling skills—adding production tools will make you job-ready!**"
+}

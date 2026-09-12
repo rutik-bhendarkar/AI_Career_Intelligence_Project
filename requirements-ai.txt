@@ -1,0 +1,19 @@
+# Dependencies used by the recovered Colab AI layer. Pin compatible versions after
+# validating the original Colab runtime; the source did not preserve a lockfile.
+numpy
+pandas
+scikit-learn
+joblib
+tensorflow
+sentence-transformers
+torch
+xgboost
+pdfplumber
+python-docx
+pytesseract
+pdf2image
+pillow
+google-genai
+tenacity
+networkx
+pytest

@@ -1,0 +1,55 @@
+"""Path configuration without Colab, Drive, or hard-coded local paths."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from .errors import ConfigurationError
+
+
+def _project_root() -> Path:
+    configured = os.getenv("AI_CAREER_PROJECT_ROOT")
+    if configured and configured.strip():
+        return Path(configured).expanduser().resolve()
+    return Path(__file__).resolve().parents[2]
+
+
+def _resource_dir(name: str, root: Path, default_name: str) -> Path:
+    configured = os.getenv(name)
+    path = Path(configured).expanduser() if configured and configured.strip() else root / default_name
+    if not path.is_absolute():
+        path = root / path
+    return path.resolve()
+
+
+@dataclass(frozen=True, slots=True)
+class AISettings:
+    """Immutable resource locations for one application instance."""
+
+    project_root: Path
+    model_dir: Path
+    dataset_dir: Path
+    reports_dir: Path
+    gemini_api_key: str | None = None
+    gemini_model_name: str = "gemini-3.6-flash"
+
+    @classmethod
+    def from_environment(cls) -> "AISettings":
+        root = _project_root()
+        return cls(
+            project_root=root,
+            model_dir=_resource_dir("AI_CAREER_MODEL_DIR", root, "models"),
+            dataset_dir=_resource_dir("AI_CAREER_DATASET_DIR", root, "datasets"),
+            reports_dir=_resource_dir("AI_CAREER_REPORTS_DIR", root, "reports"),
+            gemini_api_key=os.getenv("GEMINI_API_KEY"),
+            gemini_model_name=os.getenv("GEMINI_MODEL_NAME", "gemini-3.6-flash"),
+        )
+
+    def require_file(self, directory: Path, filename: str) -> Path:
+        path = directory / filename
+        if not path.is_file():
+            raise ConfigurationError(f"Required resource does not exist: {path}")
+        return path
+

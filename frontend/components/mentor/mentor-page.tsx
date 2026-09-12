@@ -1,0 +1,15 @@
+"use client";
+
+import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { Button, Card, EmptyState, ErrorState, Input, LoadingState, Textarea } from "@/components/ui";
+import { PageIntro } from "@/components/layout/page-intro";
+import { useResource } from "@/lib/use-resource";
+import { careerService } from "@/services/career-service";
+import type { MentorConversation } from "@/types/career";
+
+export function MentorPage() {
+  const history = useResource(useCallback(() => careerService.mentorHistory(), [])); const [conversationId, setConversationId] = useState<string>(); const [busy, setBusy] = useState(false); const [error, setError] = useState<string>();
+  const messages = useMemo(() => (history.data ?? []).filter((item) => !conversationId || item.conversation_id === conversationId).slice().reverse(), [history.data, conversationId]);
+  async function send(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const form = new FormData(event.currentTarget); const message = String(form.get("message") ?? ""); setBusy(true); setError(undefined); try { const result = await careerService.mentorChat({ message, conversation_id: conversationId, target_role: String(form.get("target_role") ?? "") || undefined }); setConversationId(result.conversation_id); event.currentTarget.reset(); await history.refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Mentor chat failed."); } finally { setBusy(false); } }
+  return <><PageIntro eyebrow="AI Mentor" title="Career mentor" description="Ask for career guidance using your authenticated conversation history and optional target-role context." /><div className="grid gap-6 xl:grid-cols-[.75fr_1.25fr]"><Card><h2 className="text-lg font-bold">Start or continue a conversation</h2><form className="mt-5 space-y-4" onSubmit={send}><label className="block text-sm font-medium">Target role (optional)<Input name="target_role" placeholder="Machine Learning Engineer" /></label><label className="block text-sm font-medium">Message<Textarea name="message" required maxLength={10000} placeholder="What should I focus on next?" /></label><Button type="submit" disabled={busy}>{busy ? "Thinking" : "Ask mentor"}</Button></form>{error && <div className="mt-4"><ErrorState description={error} /></div>}</Card><Card><h2 className="text-lg font-bold">Conversation</h2>{history.loading ? <LoadingState /> : history.error ? <ErrorState description={history.error} onRetry={history.refresh} /> : messages.length ? <div className="mt-5 space-y-3">{messages.map((message: MentorConversation) => <article key={message.id} className={`rounded-lg p-4 text-sm ${message.role === "assistant" ? "bg-primary/10" : "bg-surface-muted"}`}><p className="mb-1 font-semibold">{message.role === "assistant" ? "AI Mentor" : "You"}</p><p className="whitespace-pre-wrap">{message.content}</p></article>)}</div> : <EmptyState title="No mentor messages" description="Your messages and replies will appear in this private conversation." />}</Card></div></>;
+}

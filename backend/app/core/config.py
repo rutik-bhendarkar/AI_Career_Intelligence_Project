@@ -1,0 +1,91 @@
+"""Environment-backed application configuration."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+# Loading a local .env is convenient for XAMPP development; deployed environments
+# continue to take their values from actual environment variables.
+_backend_dir = Path(__file__).resolve().parents[2]
+load_dotenv(_backend_dir / ".env")
+load_dotenv(_backend_dir.parent / ".env")
+
+
+def _positive_int(name: str, default: int) -> int:
+    raw_value = os.getenv(name, str(default))
+    try:
+        value = int(raw_value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer") from exc
+    if value < 1:
+        raise ValueError(f"{name} must be greater than zero")
+    return value
+
+
+def _bounded_int(name: str, default: int, *, maximum: int) -> int:
+    value = _positive_int(name, default)
+    if value > maximum:
+        raise ValueError(f"{name} must not exceed {maximum}")
+    return value
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Configuration required by the persistence layer."""
+
+    database_url: str
+    db_pool_size: int
+    db_max_overflow: int
+    db_pool_recycle_seconds: int
+    jwt_secret_key: str
+    jwt_algorithm: str
+    jwt_issuer: str
+    jwt_audience: str
+    access_token_expire_minutes: int
+    cors_origins: tuple[str, ...]
+    upload_max_bytes: int
+    temp_upload_dir: str | None
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        database_url = os.getenv("DATABASE_URL")
+        if not database_url:
+            raise RuntimeError(
+                "DATABASE_URL is required. Set it in the environment or backend/.env. "
+                "See backend/.env.example."
+            )
+        jwt_secret_key = os.getenv("JWT_SECRET_KEY")
+        if (
+            not jwt_secret_key
+            or len(jwt_secret_key) < 32
+            or jwt_secret_key.startswith("REPLACE_WITH_")
+        ):
+            raise RuntimeError("JWT_SECRET_KEY is required, must contain at least 32 characters, and cannot use the example placeholder.")
+        jwt_algorithm = os.getenv("JWT_ALGORITHM", "HS256")
+        if jwt_algorithm != "HS256":
+            raise RuntimeError("JWT_ALGORITHM must be HS256.")
+        return cls(
+            database_url=database_url,
+            db_pool_size=_positive_int("DB_POOL_SIZE", 5),
+            db_max_overflow=_positive_int("DB_MAX_OVERFLOW", 10),
+            db_pool_recycle_seconds=_positive_int("DB_POOL_RECYCLE_SECONDS", 1800),
+            jwt_secret_key=jwt_secret_key,
+            jwt_algorithm=jwt_algorithm,
+            jwt_issuer=os.getenv("JWT_ISSUER", "ai-career-intelligence-api"),
+            jwt_audience=os.getenv("JWT_AUDIENCE", "ai-career-intelligence-web"),
+            access_token_expire_minutes=_bounded_int("ACCESS_TOKEN_EXPIRE_MINUTES", 60, maximum=24 * 60),
+            cors_origins=tuple(origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if origin.strip()),
+            upload_max_bytes=_positive_int("UPLOAD_MAX_BYTES", 5 * 1024 * 1024),
+            temp_upload_dir=os.getenv("TEMP_UPLOAD_DIR") or None,
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings.from_env()

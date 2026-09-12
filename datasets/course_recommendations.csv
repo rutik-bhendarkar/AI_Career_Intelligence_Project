@@ -1,0 +1,6 @@
+course_title,course_organization,course_Certificate_type,course_rating,course_difficulty,course_students_enrolled,semantic_similarity,final_score
+Machine Learning with Python,IBM,COURSE,4.7,Intermediate,120k,0.4960553,0.5137970326432396
+Python for Data Science and AI,IBM,COURSE,4.6,Beginner,170k,0.49816176,0.5067884428460196
+"Introduction to TensorFlow for Artificial Intelligence, Machine Learning, and Deep Learning",deeplearning.ai,COURSE,4.7,Intermediate,150k,0.46491998,0.49247126608750186
+TensorFlow in Practice,deeplearning.ai,SPECIALIZATION,4.7,Intermediate,170k,0.46422577,0.4922979559717198
+Data Analysis with Python,IBM,COURSE,4.7,Beginner,110k,0.453093,0.4860670666359909
