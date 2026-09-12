@@ -1,7 +1,37 @@
-# Railway / Nixpacks Python detection shim.
-# This repository's canonical backend dependencies live in backend/requirements.txt
-# (which itself includes ../requirements-ai.txt). Railway only treats the repo as
-# a Python app when a requirements file exists at the Root Directory (/), so this
-# root file forwards to the backend list to preserve the complete dependency set
-# without duplicating it.
--r backend/requirements.txt
+# Railway / Nixpacks standalone install file.
+# Root Directory is / so Railway runs `pip install -r requirements.txt` from /app.
+# This file is a standalone copy of backend/requirements.txt + requirements-ai.txt
+# (backend/requirements.txt ends with `-r ../requirements-ai.txt`, which is not
+# resolvable during Railway builds). Do NOT add `-r` includes here.
+# Canonical sources remain backend/requirements.txt and requirements-ai.txt.
+SQLAlchemy>=2.0,<3.0
+PyMySQL>=1.1,<2.0
+python-dotenv>=1.0,<2.0
+pydantic>=2.0,<3.0
+email-validator>=2.0,<3.0
+pytest>=8.0
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+PyJWT>=2.8,<3.0
+python-multipart>=0.0.9,<1.0
+httpx>=0.27,<1.0
+# Needed by deterministic AI endpoints (skills, roadmaps, and career paths).
+pandas>=2.0
+networkx>=3.0
+# Full recovered-AI dependency set (inlined from requirements-ai.txt so this
+# file installs without any `-r` reference to backend/requirements.txt).
+numpy
+scikit-learn
+joblib
+tensorflow
+sentence-transformers
+torch
+xgboost
+pdfplumber
+python-docx
+pytesseract
+pdf2image
+pillow
+google-genai
+tenacity
+
