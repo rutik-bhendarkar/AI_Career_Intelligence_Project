@@ -24,6 +24,19 @@ def _resource_dir(name: str, root: Path, default_name: str) -> Path:
     return path.resolve()
 
 
+def _positive_seconds(name: str, default: float) -> float:
+    raw_value = os.getenv(name)
+    if raw_value is None or not raw_value.strip():
+        return default
+    try:
+        value = float(raw_value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number of seconds") from exc
+    if value <= 0:
+        raise ValueError(f"{name} must be greater than zero")
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class AISettings:
     """Immutable resource locations for one application instance."""
@@ -34,6 +47,7 @@ class AISettings:
     reports_dir: Path
     gemini_api_key: str | None = None
     gemini_model_name: str = "gemini-3.6-flash"
+    gemini_timeout_seconds: float = 100.0
 
     @classmethod
     def from_environment(cls) -> "AISettings":
@@ -45,6 +59,7 @@ class AISettings:
             reports_dir=_resource_dir("AI_CAREER_REPORTS_DIR", root, "reports"),
             gemini_api_key=os.getenv("GEMINI_API_KEY"),
             gemini_model_name=os.getenv("GEMINI_MODEL_NAME", "gemini-3.6-flash"),
+            gemini_timeout_seconds=_positive_seconds("GEMINI_TIMEOUT_SECONDS", 100.0),
         )
 
     def require_file(self, directory: Path, filename: str) -> Path:

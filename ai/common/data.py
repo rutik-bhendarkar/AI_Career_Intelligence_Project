@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+import threading
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -16,6 +17,8 @@ class CareerDataRepository:
 
     settings: AISettings
     _frames: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
+    _derived: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     _files = {
         "career_roles": "career_roles_clean.csv",
@@ -30,29 +33,51 @@ class CareerDataRepository:
         if name not in self._files:
             raise KeyError(f"Unknown dataset: {name}")
         if name not in self._frames:
-            try:
-                import pandas as pd
-            except ImportError as exc:
-                from .errors import DependencyUnavailableError
-                raise DependencyUnavailableError("pandas is required to load datasets.") from exc
-            path = self.settings.require_file(self.settings.dataset_dir, self._files[name])
-            self._frames[name] = pd.read_csv(path)
+            # One thread loads the CSV; concurrent requests wait instead of
+            # each re-reading the multi-MB file from disk.
+            with self._lock:
+                if name not in self._frames:
+                    try:
+                        import pandas as pd
+                    except ImportError as exc:
+                        from .errors import DependencyUnavailableError
+                        raise DependencyUnavailableError("pandas is required to load datasets.") from exc
+                    path = self.settings.require_file(self.settings.dataset_dir, self._files[name])
+                    self._frames[name] = pd.read_csv(path)
         return self._frames[name].copy()
 
     def alias_map(self, split_pattern: str = r"[|,;/]") -> dict[str, str]:
-        return build_skill_alias_map(self.frame("skills"), split_pattern)
+        key = f"alias_map:{split_pattern}"
+        cached = self._derived.get(key)
+        if cached is None:
+            with self._lock:
+                cached = self._derived.get(key)
+                if cached is None:
+                    cached = build_skill_alias_map(self.frame("skills"), split_pattern)
+                    self._derived[key] = cached
+        return dict(cached)
 
     def role_skill_map(self, split_pattern: str = r"[|,;/]") -> dict[str, dict[str, int]]:
         """Reproduces notebook weighting: primary=3, secondary=2, tools=1."""
-        aliases = self.alias_map(split_pattern)
-        weighted: defaultdict[str, Counter[str]] = defaultdict(Counter)
-        for _, row in self.frame("career_roles").iterrows():
-            role = normalize_skill(row["target_role"])
-            for skill in parse_skill_string(row.get("primary_skills", ""), aliases):
-                weighted[role][skill] += 3
-            for skill in parse_skill_string(row.get("secondary_skills", ""), aliases):
-                weighted[role][skill] += 2
-            for skill in parse_skill_string(row.get("tools", ""), aliases):
-                weighted[role][skill] += 1
-        return {role: dict(counter) for role, counter in weighted.items()}
+        key = f"role_skill_map:{split_pattern}"
+        cached = self._derived.get(key)
+        if cached is None:
+            with self._lock:
+                cached = self._derived.get(key)
+                if cached is None:
+                    # Computed once (not once per request): iterates the full
+                    # 6.5MB career_roles CSV with pandas iterrows.
+                    aliases = self.alias_map(split_pattern)
+                    weighted: defaultdict[str, Counter[str]] = defaultdict(Counter)
+                    for _, row in self.frame("career_roles").iterrows():
+                        role = normalize_skill(row["target_role"])
+                        for skill in parse_skill_string(row.get("primary_skills", ""), aliases):
+                            weighted[role][skill] += 3
+                        for skill in parse_skill_string(row.get("secondary_skills", ""), aliases):
+                            weighted[role][skill] += 2
+                        for skill in parse_skill_string(row.get("tools", ""), aliases):
+                            weighted[role][skill] += 1
+                    cached = {role: dict(counter) for role, counter in weighted.items()}
+                    self._derived[key] = cached
+        return {role: dict(counter) for role, counter in cached.items()}
 

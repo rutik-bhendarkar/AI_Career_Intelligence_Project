@@ -5,12 +5,14 @@ import type { CareerHealth, CareerPrediction, CareerPredictionResult, CourseReco
 import type { ProfileUpdate, UserProfile } from "@/types/auth";
 
 export const careerService = {
-  predictCareer(payload: { text: string; experience_years: number; salary_lpa: number; top_n?: number }) { return apiClient<CareerPredictionResult>("/api/career/predict", { method: "POST", body: payload }); },
+  // Heavy ML endpoints (SBERT + TensorFlow cold start on Railway) legitimately
+  // need longer than the 15s default; the backend bounds them at ~55s.
+  predictCareer(payload: { text: string; experience_years: number; salary_lpa: number; top_n?: number }) { return apiClient<CareerPredictionResult>("/api/career/predict", { method: "POST", body: payload, timeoutMs: 60000 }); },
   careerHistory() { return apiClient<CareerPrediction[]>("/api/career/history"); },
   careerPath(payload: { start_role: string; target_role: string }) { return apiClient<{ path: string[]; [key: string]: unknown }>("/api/career/path", { method: "POST", body: payload }); },
   analyzeSkills(payload: { target_role: string; skills: string }) { return apiClient<SkillAnalysisResult>("/api/skills/analyze", { method: "POST", body: payload }); },
   skillHistory() { return apiClient<SkillHistory[]>("/api/skills/history"); },
-  recommendCourses(payload: { target_role?: string; skills?: string; missing_skills?: string; desired_difficulty?: string; top_n?: number }) { return apiClient<CourseResult[]>("/api/courses/recommend", { method: "POST", body: payload }); },
+  recommendCourses(payload: { target_role?: string; skills?: string; missing_skills?: string; desired_difficulty?: string; top_n?: number }) { return apiClient<CourseResult[]>("/api/courses/recommend", { method: "POST", body: payload, timeoutMs: 60000 }); },
   courseHistory() { return apiClient<CourseRecommendation[]>("/api/courses/recommendations"); },
   generateRoadmap(payload: { target_role: string; skills: string; title?: string }) { return apiClient<RoadmapResult>("/api/roadmap/generate", { method: "POST", body: payload }); },
   roadmaps() { return apiClient<Roadmap[]>("/api/roadmap"); },
@@ -42,9 +44,9 @@ export const careerService = {
     });
   },
   resumeHistory() { return apiClient<Resume[]>("/api/resume/history"); },
-  analyzeResume(payload: { resume_id: number; target_role: string; job_description?: string }) { return apiClient<ResumeAnalysis>("/api/resume/analyze", { method: "POST", body: payload }); },
-  matchJobDescription(payload: { resume_id: number; job_description: string; target_role?: string }) { return apiClient<ResumeAnalysis>("/api/jd/match", { method: "POST", body: payload }); },
-  interviewQuestions(payload: { target_role: string; skills?: string }) { return apiClient<InterviewPack>("/api/interview/questions", { method: "POST", body: payload }); },
+  analyzeResume(payload: { resume_id: number; target_role: string; job_description?: string }) { return apiClient<ResumeAnalysis>("/api/resume/analyze", { method: "POST", body: payload, timeoutMs: 60000 }); },
+  matchJobDescription(payload: { resume_id: number; job_description: string; target_role?: string }) { return apiClient<ResumeAnalysis>("/api/jd/match", { method: "POST", body: payload, timeoutMs: 60000 }); },
+  interviewQuestions(payload: { target_role: string; skills?: string }) { return apiClient<InterviewPack>("/api/interview/questions", { method: "POST", body: payload, timeoutMs: 60000 }); },
   evaluateInterview(payload: { session_id: number; question_id: number; answer_text: string }) { return apiClient<InterviewEvaluation>("/api/interview/evaluate", { method: "POST", body: payload }); },
   interviewHistory() { return apiClient<InterviewSession[]>("/api/interview/history"); },
   predictSalary(payload: { work_year: number; experience_level: string; employment_type: string; job_title: string; employee_residence: string; remote_ratio: number; company_location: string; company_size: string }) { return apiClient<{ prediction_id: number; predicted_salary_usd: number }>("/api/salary/predict", { method: "POST", body: payload }); },
@@ -56,7 +58,7 @@ export const careerService = {
   createGoal(payload: { title: string; description?: string; target_date?: string; target_value?: number }) { return apiClient<Goal>("/api/goals", { method: "POST", body: payload }); },
   updateGoal(goalId: number, payload: { title?: string; description?: string; status?: string; target_date?: string; target_value?: number; current_value?: number }) { return apiClient<Goal>(`/api/goals/${goalId}`, { method: "PUT", body: payload }); },
   addGoalProgress(goalId: number, payload: { value?: number; progress_percent?: number; note?: string }) { return apiClient<unknown>(`/api/goals/${goalId}/progress`, { method: "POST", body: payload }); },
-  mentorChat(payload: { message: string; conversation_id?: string; target_role?: string }) { return apiClient<{ conversation_id: string; reply: string }>("/api/mentor/chat", { method: "POST", body: payload }); },
+  mentorChat(payload: { message: string; conversation_id?: string; target_role?: string }) { return apiClient<{ conversation_id: string; reply: string }>("/api/mentor/chat", { method: "POST", body: payload, timeoutMs: 105000 }); },
   mentorHistory() { return apiClient<MentorConversation[]>("/api/mentor/history"); },
   updateProfile(payload: ProfileUpdate) { return apiClient<UserProfile>("/api/auth/profile", { method: "PUT", body: payload }); },
 };

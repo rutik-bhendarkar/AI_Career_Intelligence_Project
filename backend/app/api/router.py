@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+import asyncio
+import logging
+from typing import Annotated, Any, Callable
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import text
 
 from backend.app.api.deps import CurrentUser, DatabaseSession, bearer_scheme
 from backend.app.api.serializers import serialize, user_response
 from backend.app.core.config import Settings, get_settings
+from backend.app.core.errors import APIError
 from backend.app.schemas.api import (
     CareerPathRequest, CareerPredictRequest, CourseRecommendRequest, GoalCreateRequest,
     GoalProgressRequest, GoalUpdateRequest, InterviewEvaluateRequest, InterviewQuestionsRequest,
@@ -21,11 +25,32 @@ from backend.app.schemas.user import ProfileUpdate, UserCreate
 from backend.app.services.application import CareerApplicationService
 from backend.app.services.auth import AuthService
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api")
 
 
 def app_service(db: DatabaseSession) -> CareerApplicationService: return CareerApplicationService(db)
 Service = Annotated[CareerApplicationService, Depends(app_service)]
+
+
+async def _run_ai(operation: Callable[[], Any], *, timeout_seconds: float, operation_name: str) -> Any:
+    """Run blocking AI/CPU work off the event loop with a bounded wait.
+
+    Sync `def` routes already run in a worker thread, but concurrent slow AI
+    calls can still exhaust the pool and stall Railway; an explicit timeout
+    converts a hang into a structured 504 the frontend can surface instead of
+    its generic 15s abort message.
+    """
+    try:
+        return await asyncio.wait_for(run_in_threadpool(operation), timeout=timeout_seconds)
+    except asyncio.TimeoutError as exc:
+        logger.warning("AI operation timed out: %s (%.0fs)", operation_name, timeout_seconds)
+        raise APIError(
+            504,
+            "ai_operation_timeout",
+            f"{operation_name} is taking longer than expected. Please try again.",
+        ) from exc
 
 
 @router.get("/health", tags=["system"])
@@ -66,7 +91,9 @@ def update_profile(payload: ProfileUpdate, user: CurrentUser, db: DatabaseSessio
 
 
 @router.post("/career/predict", tags=["career"])
-def career_predict(payload: CareerPredictRequest, user: CurrentUser, service: Service): return service.predict_career(user, payload)
+async def career_predict(payload: CareerPredictRequest, user: CurrentUser, service: Service):
+    # Career Fit: SBERT encode + TensorFlow Keras inference.
+    return await _run_ai(lambda: service.predict_career(user, payload), timeout_seconds=55, operation_name="Career prediction")
 
 @router.get("/career/history", tags=["career"])
 def career_history(user: CurrentUser, service: Service): return serialize(service.career_history(user))
@@ -87,7 +114,9 @@ def salary_predict(payload: SalaryPredictRequest, user: CurrentUser, service: Se
 
 
 @router.post("/courses/recommend", tags=["learning"])
-def courses_recommend(payload: CourseRecommendRequest, user: CurrentUser, service: Service): return service.recommend_courses(user, payload)
+async def courses_recommend(payload: CourseRecommendRequest, user: CurrentUser, service: Service):
+    # SBERT course-ranking; first call also encodes the whole course catalog.
+    return await _run_ai(lambda: service.recommend_courses(user, payload), timeout_seconds=55, operation_name="Course recommendation")
 
 @router.get("/courses/recommendations", tags=["learning"])
 def courses_history(user: CurrentUser, service: Service): return serialize(service.course_history(user))
@@ -109,22 +138,30 @@ async def resume_upload(user: CurrentUser, service: Service, settings: Annotated
     return service.upload_resume(user, filename=file.filename or "", content_type=file.content_type, content=content, max_bytes=settings.upload_max_bytes, temp_dir=settings.temp_upload_dir)
 
 @router.post("/resume/analyze", tags=["resume"])
-def resume_analyze(payload: ResumeAnalyzeRequest, user: CurrentUser, service: Service):
-    return service.analyze_resume(user, payload.resume_id, payload.target_role, payload.job_description)
+async def resume_analyze(payload: ResumeAnalyzeRequest, user: CurrentUser, service: Service):
+    # SBERT semantic similarity between resume text and role keywords.
+    return await _run_ai(lambda: service.analyze_resume(user, payload.resume_id, payload.target_role, payload.job_description), timeout_seconds=55, operation_name="Resume analysis")
 
 @router.get("/resume/history", tags=["resume"])
 def resume_history(user: CurrentUser, service: Service): return serialize(service.resume_history(user))
 
 
 @router.post("/jd/match", tags=["job-description"])
-def jd_match(payload: JDMatchRequest, user: CurrentUser, service: Service): return service.match_job_description(user, payload)
+async def jd_match(payload: JDMatchRequest, user: CurrentUser, service: Service):
+    # SBERT resume-vs-JD semantic match.
+    return await _run_ai(lambda: service.match_job_description(user, payload), timeout_seconds=55, operation_name="Job description match")
 
 
 @router.post("/interview/questions", tags=["interview"])
-def interview_questions(payload: InterviewQuestionsRequest, user: CurrentUser, service: Service): return service.interview_questions(user, payload)
+async def interview_questions(payload: InterviewQuestionsRequest, user: CurrentUser, service: Service):
+    # Local question-bank computation; Gemini is used only in auto mode.
+    return await _run_ai(lambda: service.interview_questions(user, payload), timeout_seconds=55, operation_name="Interview question generation")
+
 
 @router.post("/interview/evaluate", tags=["interview"])
-def interview_evaluate(payload: InterviewEvaluateRequest, user: CurrentUser, service: Service): return service.evaluate_interview(user, payload)
+async def interview_evaluate(payload: InterviewEvaluateRequest, user: CurrentUser, service: Service):
+    # Pure local scoring; must never wait on an external API.
+    return await _run_ai(lambda: service.evaluate_interview(user, payload), timeout_seconds=30, operation_name="Interview evaluation")
 
 @router.get("/interview/history", tags=["interview"])
 def interview_history(user: CurrentUser, service: Service): return serialize(service.interview_history(user))
@@ -158,7 +195,9 @@ def career_health(user: CurrentUser, service: Service): return service.career_he
 
 
 @router.post("/mentor/chat", tags=["mentor"])
-def mentor_chat(payload: MentorChatRequest, user: CurrentUser, service: Service): return service.mentor_chat(user, payload)
+async def mentor_chat(payload: MentorChatRequest, user: CurrentUser, service: Service):
+    # External Gemini call; must stay bounded so the client gets a real error.
+    return await _run_ai(lambda: service.mentor_chat(user, payload), timeout_seconds=100, operation_name="Mentor reply")
 
 @router.get("/mentor/history", tags=["mentor"])
 def mentor_history(user: CurrentUser, service: Service, conversation_id: str | None = Query(default=None, max_length=36)): return serialize(service.mentor_history(user, conversation_id))

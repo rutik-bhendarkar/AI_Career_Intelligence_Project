@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from ai.common.config import AISettings
@@ -9,15 +10,17 @@ from ai.common.errors import ArtifactLoadError, DependencyUnavailableError
 
 
 class CareerArtifacts:
-    """Lazy, instance-scoped artifact registry; no process-wide mutable state."""
+    """Lazy, thread-safe artifact registry; large models load at most once."""
 
     def __init__(self, settings: AISettings) -> None:
         self.settings = settings
+        self._lock = threading.Lock()
         self._classifier: Any | None = None
         self._encoder: Any | None = None
         self._scaler: Any | None = None
         self._sbert: Any | None = None
         self._sbert_identifier: str | None = None
+        self._joblib_cache: dict[str, Any] = {}
 
     @property
     def sbert_identifier(self) -> str:
@@ -30,26 +33,34 @@ class CareerArtifacts:
         return self._sbert_identifier
 
     def load_classifier(self) -> Any:
+        # Double-checked locking: many concurrent first requests must share one
+        # TensorFlow load instead of each paying the multi-second cold start.
         if self._classifier is None:
-            try:
-                from tensorflow import keras
-            except ImportError as exc:
-                raise DependencyUnavailableError("tensorflow is required to load career_model.keras.") from exc
-            path = self.settings.require_file(self.settings.model_dir, "career_model.keras")
-            try:
-                self._classifier = keras.models.load_model(path)
-            except Exception as exc:
-                raise ArtifactLoadError(f"Could not load Keras career model: {path}") from exc
+            with self._lock:
+                if self._classifier is None:
+                    try:
+                        from tensorflow import keras
+                    except ImportError as exc:
+                        raise DependencyUnavailableError("tensorflow is required to load career_model.keras.") from exc
+                    path = self.settings.require_file(self.settings.model_dir, "career_model.keras")
+                    try:
+                        self._classifier = keras.models.load_model(path)
+                    except Exception as exc:
+                        raise ArtifactLoadError(f"Could not load Keras career model: {path}") from exc
         return self._classifier
 
     def load_encoder(self) -> Any:
         if self._encoder is None:
-            self._encoder = self._load_joblib("label_encoder.pkl")
+            with self._lock:
+                if self._encoder is None:
+                    self._encoder = self._load_joblib("label_encoder.pkl")
         return self._encoder
 
     def load_scaler(self) -> Any:
         if self._scaler is None:
-            self._scaler = self._load_joblib("scaler.pkl")
+            with self._lock:
+                if self._scaler is None:
+                    self._scaler = self._load_joblib("scaler.pkl")
         return self._scaler
 
     def load_tfidf_vectorizer(self) -> Any:
@@ -57,25 +68,34 @@ class CareerArtifacts:
         return self._load_joblib("tfidf_vectorizer.pkl")
 
     def _load_joblib(self, filename: str) -> Any:
+        # Small trusted artifacts load once per process instead of per request.
+        if filename in self._joblib_cache:
+            return self._joblib_cache[filename]
         try:
             import joblib
         except ImportError as exc:
             raise DependencyUnavailableError("joblib is required to load trusted preprocessing artifacts.") from exc
         path = self.settings.require_file(self.settings.model_dir, filename)
         try:
-            return joblib.load(path)
+            value = joblib.load(path)
         except Exception as exc:
             raise ArtifactLoadError(f"Could not load trusted artifact: {path}") from exc
+        with self._lock:
+            self._joblib_cache[filename] = value
+        return value
 
     def load_sentence_transformer(self) -> Any:
+        # SBERT downloads/loads once; concurrent first requests share the load.
         if self._sbert is None:
-            try:
-                from sentence_transformers import SentenceTransformer
-            except ImportError as exc:
-                raise DependencyUnavailableError("sentence-transformers is required for SBERT inference.") from exc
-            try:
-                self._sbert = SentenceTransformer(self.sbert_identifier)
-            except Exception as exc:
-                raise ArtifactLoadError(f"Could not load Sentence-BERT model '{self.sbert_identifier}'.") from exc
+            with self._lock:
+                if self._sbert is None:
+                    try:
+                        from sentence_transformers import SentenceTransformer
+                    except ImportError as exc:
+                        raise DependencyUnavailableError("sentence-transformers is required for SBERT inference.") from exc
+                    try:
+                        self._sbert = SentenceTransformer(self.sbert_identifier)
+                    except Exception as exc:
+                        raise ArtifactLoadError(f"Could not load Sentence-BERT model '{self.sbert_identifier}'.") from exc
         return self._sbert
 

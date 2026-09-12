@@ -25,7 +25,13 @@ class GeminiClient:
         except ImportError as exc:
             raise DependencyUnavailableError("google-genai is required for Gemini-backed functionality.") from exc
         if self._client is None:
-            self._client = genai.Client(api_key=self._settings.gemini_api_key)
+            # Bound the external call: without an explicit timeout the request
+            # can hang indefinitely while the frontend has already aborted.
+            timeout_ms = max(1, int(self._settings.gemini_timeout_seconds * 1000))
+            self._client = genai.Client(
+                api_key=self._settings.gemini_api_key,
+                http_options=types.HttpOptions(timeout=timeout_ms),
+            )
         return self._client, types
 
     def text(self, prompt: str, system_instruction: str = "", temperature: float = 0.4, max_output_tokens: int = 1200) -> str:

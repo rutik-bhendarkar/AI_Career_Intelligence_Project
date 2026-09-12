@@ -6,12 +6,14 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.api.router import router
 from backend.app.core.config import get_settings
 from backend.app.core.database import init_db
 from backend.app.core.errors import APIError, api_error_handler, unhandled_error_handler, validation_error_handler
+from backend.app.services.ai_factory import warmup_ai_services
 from fastapi.exceptions import RequestValidationError
 
 
@@ -30,6 +32,10 @@ def _configure_logging() -> None:
 async def lifespan(_: FastAPI):
     _configure_logging()
     init_db()
+    # Warm cheap AI caches (CSV maps + tiny joblib artifacts) in a worker
+    # thread so the event loop is never blocked and first AI requests do not
+    # pay the cold-start cost inside the 15s frontend timeout window.
+    await run_in_threadpool(warmup_ai_services)
     yield
 
 
