@@ -15,6 +15,13 @@ from backend.app.core.errors import APIError, api_error_handler, unhandled_error
 from fastapi.exceptions import RequestValidationError
 
 
+# The browser sends exactly these headers: JSON calls use Authorization +
+# Content-Type, and the XHR resume upload sends multipart/form-data with the
+# bearer Authorization header. The preflight must explicitly allow them.
+ALLOWED_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+ALLOWED_HEADERS = ("Accept", "Authorization", "Content-Type", "X-Requested-With")
+
+
 def _configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -28,8 +35,18 @@ async def lifespan(_: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    # Auth uses Bearer tokens (not cookies), but keep allow_credentials=True so
+    # the Authorization header is exposed consistently; with explicit origins
+    # (never "*") this remains safe.
     app = FastAPI(title="AI Career Intelligence API", version="1.0.0", description="User-scoped career intelligence, planning, and coaching API.", lifespan=lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_credentials=True,
+        allow_methods=list(ALLOWED_METHODS),
+        allow_headers=list(ALLOWED_HEADERS),
+        expose_headers=["Content-Type"],
+    )
     app.add_exception_handler(APIError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(Exception, unhandled_error_handler)

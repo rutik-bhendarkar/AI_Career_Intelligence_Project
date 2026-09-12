@@ -35,6 +35,34 @@ def _bounded_int(name: str, default: int, *, maximum: int) -> int:
     return value
 
 
+def _parse_cors_origins(raw_value: str | None) -> tuple[str, ...]:
+    """Parse CORS origins robustly from a comma-separated env value.
+
+    Strips whitespace and trailing slashes so ``"https://app.vercel.app/ "``
+    still matches the browser ``Origin: https://app.vercel.app`` exactly.
+    Falls back to local development origins when unset/blank.
+    """
+    default_origins = (
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "https://ai-career-intelligence-rosy.vercel.app",
+    )
+    if raw_value is None or not raw_value.strip():
+        return default_origins
+    origins: list[str] = []
+    for part in raw_value.split(","):
+        origin = part.strip().rstrip("/")
+        if not origin:
+            continue
+        if origin == "*":
+            # Never allow a wildcard: it is incompatible with credentials and
+            # would open the authenticated API to any website.
+            continue
+        if origin not in origins:
+            origins.append(origin)
+    return tuple(origins) if origins else default_origins
+
+
 @dataclass(frozen=True)
 class Settings:
     """Configuration required by the persistence layer."""
@@ -91,7 +119,7 @@ class Settings:
             jwt_issuer=os.getenv("JWT_ISSUER", "ai-career-intelligence-api"),
             jwt_audience=os.getenv("JWT_AUDIENCE", "ai-career-intelligence-web"),
             access_token_expire_minutes=_bounded_int("ACCESS_TOKEN_EXPIRE_MINUTES", 60, maximum=24 * 60),
-            cors_origins=tuple(origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if origin.strip()),
+            cors_origins=_parse_cors_origins(os.getenv("CORS_ORIGINS")),
             upload_max_bytes=_positive_int("UPLOAD_MAX_BYTES", 5 * 1024 * 1024),
             temp_upload_dir=os.getenv("TEMP_UPLOAD_DIR") or None,
         )
