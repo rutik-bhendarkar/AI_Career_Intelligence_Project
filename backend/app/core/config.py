@@ -35,32 +35,39 @@ def _bounded_int(name: str, default: int, *, maximum: int) -> int:
     return value
 
 
+# Origins that must ALWAYS be allowed, regardless of CORS_ORIGINS. Local
+# development needs localhost; the production Vercel frontend must never be
+# dropped by a stale/partial CORS_ORIGINS value present on the deployed host.
+_ALWAYS_ALLOWED_ORIGINS: tuple[str, ...] = (
+    "https://ai-career-intelligence-rosy.vercel.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+)
+
+
 def _parse_cors_origins(raw_value: str | None) -> tuple[str, ...]:
-    """Parse CORS origins robustly from a comma-separated env value.
+    """Parse CORS origins robustly; the safe default set is always kept.
 
     Strips whitespace and trailing slashes so ``"https://app.vercel.app/ "``
     still matches the browser ``Origin: https://app.vercel.app`` exactly.
-    Falls back to local development origins when unset/blank.
+    Env-provided ``CORS_ORIGINS`` values are ADDITIVE to the always-allowed
+    origins (never a replacement), so a stale/partial environment variable
+    cannot take the production frontend down. Falls back to just the
+    always-allowed set when the variable is unset/blank.
     """
-    default_origins = (
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "https://ai-career-intelligence-rosy.vercel.app",
-    )
-    if raw_value is None or not raw_value.strip():
-        return default_origins
-    origins: list[str] = []
-    for part in raw_value.split(","):
-        origin = part.strip().rstrip("/")
-        if not origin:
-            continue
-        if origin == "*":
-            # Never allow a wildcard: it is incompatible with credentials and
-            # would open the authenticated API to any website.
-            continue
-        if origin not in origins:
-            origins.append(origin)
-    return tuple(origins) if origins else default_origins
+    origins: list[str] = list(_ALWAYS_ALLOWED_ORIGINS)
+    if raw_value:
+        for part in raw_value.split(","):
+            origin = part.strip().rstrip("/")
+            if not origin:
+                continue
+            if origin == "*":
+                # Never allow a wildcard: it is incompatible with credentials and
+                # would open the authenticated API to any website.
+                continue
+            if origin not in origins:
+                origins.append(origin)
+    return tuple(origins)
 
 
 @dataclass(frozen=True)

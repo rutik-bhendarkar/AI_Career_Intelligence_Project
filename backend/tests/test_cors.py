@@ -107,3 +107,57 @@ def test_localhost_origins_still_allowed(client: TestClient) -> None:
 def test_wildcard_origin_is_never_allowed_with_credentials() -> None:
     assert "*" not in _parse_cors_origins("*")
     assert "*" not in _parse_cors_origins("*, https://example.com")
+
+
+def test_stale_cors_env_override_never_drops_production_vercel_origin() -> None:
+    # Regression: the deployed Railway host carries a stale CORS_ORIGINS with the
+    # OLD local-only value (no Vercel). It must be ADDITIVE, never a replacement.
+    stale = "http://localhost:3000,http://127.0.0.1:3000"
+    parsed = _parse_cors_origins(stale)
+    assert VERCEL_ORIGIN in parsed
+    assert "http://localhost:3000" in parsed
+    assert "http://127.0.0.1:3000" in parsed
+    assert "localhost:3000" not in parsed  # no scheme-less junk entries
+    # Same guarantees when the env value is unset/blank.
+    assert VERCEL_ORIGIN in _parse_cors_origins(None)
+    assert VERCEL_ORIGIN in _parse_cors_origins("  ")
+    # Extra env origins are still accepted additively.
+    with_extra = _parse_cors_origins(f"{stale}, https://extra.example.com")
+    assert "https://extra.example.com" in with_extra
+    assert VERCEL_ORIGIN in with_extra
+
+
+def test_vercel_preflight_for_career_predict_with_stale_cors_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression: the deploy previously shipped CORS_ORIGINS=https://... local-only
+    # (or unset in old code), so the exact production frontend could not reach
+    # POST /api/career/predict. The preflight must now pass for the exact Vercel
+    # origin even when CORS_ORIGINS still contains no Vercel entry.
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    get_session_factory.cache_clear()
+    try:
+        with TestClient(create_app()) as test_client:
+            preflight = test_client.options(
+                "/api/career/predict",
+                headers={
+                    "Origin": VERCEL_ORIGIN,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "authorization,content-type",
+                },
+            )
+            assert preflight.status_code == 200
+            assert preflight.headers["access-control-allow-origin"] == VERCEL_ORIGIN
+            assert preflight.headers["access-control-allow-credentials"] == "true"
+            allow_headers = preflight.headers["access-control-allow-headers"].lower()
+            assert "authorization" in allow_headers
+            assert "content-type" in allow_headers
+            # The actual browser request also echoes the origin (simple + preflighted):
+            # use /api/health so the assertion never triggers heavy AI model loading.
+            response = test_client.get("/api/health", headers={"Origin": VERCEL_ORIGIN})
+            assert response.status_code == 200
+            assert response.headers.get("access-control-allow-origin") == VERCEL_ORIGIN
+    finally:
+        get_settings.cache_clear()
+        get_engine.cache_clear()
+        get_session_factory.cache_clear()
