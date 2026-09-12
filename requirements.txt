@@ -1,0 +1,7 @@
+# Railway / Nixpacks Python detection shim.
+# This repository's canonical backend dependencies live in backend/requirements.txt
+# (which itself includes ../requirements-ai.txt). Railway only treats the repo as
+# a Python app when a requirements file exists at the Root Directory (/), so this
+# root file forwards to the backend list to preserve the complete dependency set
+# without duplicating it.
+-r backend/requirements.txt
