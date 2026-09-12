@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ApiError } from "../services/api-client";
 import { authService } from "../services/auth-service";
 import { authStorage } from "./auth-storage";
+import { assertValidAuthResponse, loginErrorMessage, normalizeLoginPayload } from "./auth-helpers";
 import type { AuthResponse, Credentials, User } from "../types/auth";
 
 interface AuthState {
@@ -13,6 +14,8 @@ interface AuthState {
   logout(): Promise<void>;
   refreshUser(): Promise<User | null>;
 }
+
+export { assertValidAuthResponse, loginErrorMessage, normalizeLoginPayload };
 
 const AuthContext = createContext<AuthState | null>(null);
 
@@ -51,8 +54,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshUser]);
 
   const login = useCallback(async (credentials: Credentials, remember = true) => {
-    const result = await authService.login(credentials);
+    const payload = normalizeLoginPayload(credentials);
+    if (!payload.email) throw new Error("Please enter your email address.");
+    if (!payload.password) throw new Error("Please enter your password.");
+    const result = await authService.login(payload);
+    assertValidAuthResponse(result);
     authStorage.setToken(result.access_token, remember);
+    // Read back to guarantee subsequent authenticated requests actually send it.
+    if (authStorage.getToken() !== result.access_token) {
+      throw new Error("The session could not be saved in this browser. Please allow site storage and try again.");
+    }
     setUser(result.user);
     return result;
   }, []);
@@ -66,3 +77,4 @@ export function useAuth(): AuthState {
   if (!context) throw new Error("useAuth must be used within AuthProvider.");
   return context;
 }
+

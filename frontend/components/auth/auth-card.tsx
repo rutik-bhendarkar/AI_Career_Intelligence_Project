@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/field";
 import { ErrorState } from "@/components/ui/states";
 import { AiBrandIcon } from "@/components/ui/ai-brand-icon";
 import { useAuth } from "@/lib/auth-context";
-import { ApiError } from "@/services/api-client";
+import { loginErrorMessage } from "@/lib/auth-helpers";
 import { authService } from "@/services/auth-service";
 
 function PasswordToggle({ visible, onToggle, label }: { visible: boolean; onToggle: () => void; label: string }) {
@@ -51,23 +51,25 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(undefined);
-    const values = new FormData(event.currentTarget);
-    const email = String(values.get("email") ?? "");
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const email = String(values.get("email") ?? "").trim().toLowerCase();
     const password = String(values.get("password") ?? "");
     try {
       if (signUp) {
         if (password !== String(values.get("confirm_password") ?? "")) throw new Error("Passwords do not match.");
         if (!values.get("terms")) throw new Error("Please accept the terms to create an account.");
-        await authService.register({ full_name: String(values.get("full_name") ?? ""), email, password });
+        await authService.register({ full_name: String(values.get("full_name") ?? "").trim(), email, password });
         router.push("/login?registered=1");
       } else {
         await login({ email, password }, values.get("remember") === "on");
         router.replace("/dashboard");
       }
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : "Unable to complete that request. Please try again.");
+      setError(loginErrorMessage(reason));
     } finally {
       setBusy(false);
     }

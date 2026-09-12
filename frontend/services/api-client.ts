@@ -1,24 +1,27 @@
-import { getApiUrl } from "@/lib/api-config";
+import { buildApiUrl } from "@/lib/api-config";
 import { authStorage } from "@/lib/auth-storage";
 import type { ApiErrorBody } from "@/types/api";
 
 export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly code: string,
-    message: string,
-  ) {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
     super(message);
     this.name = "ApiError";
+    this.status = status;
+    this.code = code;
   }
 }
 
-type RequestOptions = Omit<RequestInit, "body" | "headers"> & {
+type RequestOptions = Omit<RequestInit, "body" | "headers" | "signal"> & {
   body?: unknown;
   headers?: HeadersInit;
   authenticated?: boolean;
   /** Safe GET requests retry transient network/server failures once. */
   retry?: boolean;
+  /** Per-attempt timeout in milliseconds (defaults to 15000). */
+  timeoutMs?: number;
 };
 
 function isNativeBody(value: unknown): value is BodyInit {
@@ -30,7 +33,7 @@ function isNativeBody(value: unknown): value is BodyInit {
 
 /** Single API entry point: handles URL, JSON, bearer auth, and API errors. */
 export async function apiClient<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, headers, authenticated = true, retry = options.method === undefined || options.method === "GET", ...init } = options;
+  const { body, headers, authenticated = true, retry = options.method === undefined || options.method === "GET", timeoutMs = 15000, ...init } = options;
   const requestHeaders = new Headers(headers);
   requestHeaders.set("Accept", "application/json");
 
@@ -40,23 +43,30 @@ export async function apiClient<T>(path: string, options: RequestOptions = {}): 
     if (token) requestHeaders.set("Authorization", `Bearer ${token}`);
   }
 
+  const url = buildApiUrl(path);
   let response: Response | undefined;
   let networkError: unknown;
   for (let attempt = 0; attempt < (retry ? 2 : 1); attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      response = await fetch(`${getApiUrl()}${path}`, {
+      response = await fetch(url, {
         ...init,
         body: body === undefined ? undefined : isNativeBody(body) ? body : JSON.stringify(body),
         headers: requestHeaders,
+        signal: controller.signal,
       });
       if (response.status < 500 || attempt === 1) break;
     } catch (error) {
       networkError = error;
       if (attempt === 1) break;
+    } finally {
+      clearTimeout(timer);
     }
   }
   if (!response) {
-    throw new ApiError(0, "network_error", networkError instanceof Error ? networkError.message : "The API could not be reached. Please retry.");
+    const isTimeout = networkError instanceof Error && networkError.name === "AbortError";
+    throw new ApiError(0, "network_error", isTimeout ? "The request timed out. Please check your connection and retry." : networkError instanceof Error && networkError.message ? networkError.message : "The API could not be reached. Please retry.");
   }
   if (response.status === 204) return undefined as T;
 
@@ -67,3 +77,4 @@ export async function apiClient<T>(path: string, options: RequestOptions = {}): 
   }
   return data as T;
 }
+
