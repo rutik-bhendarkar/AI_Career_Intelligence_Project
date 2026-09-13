@@ -78,6 +78,13 @@ class Settings:
     db_pool_size: int
     db_max_overflow: int
     db_pool_recycle_seconds: int
+    db_pool_timeout_seconds: int
+    db_connect_timeout_seconds: int
+    db_read_timeout_seconds: int
+    db_write_timeout_seconds: int
+    db_init_retry_attempts: int
+    db_init_retry_delay_seconds: int
+    db_startup_timeout_seconds: int
     jwt_secret_key: str
     jwt_algorithm: str
     jwt_issuer: str
@@ -121,6 +128,13 @@ class Settings:
             db_pool_size=_positive_int("DB_POOL_SIZE", 5),
             db_max_overflow=_positive_int("DB_MAX_OVERFLOW", 10),
             db_pool_recycle_seconds=_positive_int("DB_POOL_RECYCLE_SECONDS", 1800),
+            db_pool_timeout_seconds=_positive_int("DB_POOL_TIMEOUT_SECONDS", 30),
+            db_connect_timeout_seconds=_positive_int("DB_CONNECT_TIMEOUT_SECONDS", 10),
+            db_read_timeout_seconds=_positive_int("DB_READ_TIMEOUT_SECONDS", 30),
+            db_write_timeout_seconds=_positive_int("DB_WRITE_TIMEOUT_SECONDS", 30),
+            db_init_retry_attempts=_positive_int("DB_INIT_RETRY_ATTEMPTS", 3),
+            db_init_retry_delay_seconds=_positive_int("DB_INIT_RETRY_DELAY_SECONDS", 2),
+            db_startup_timeout_seconds=_positive_int("DB_STARTUP_TIMEOUT_SECONDS", 60),
             jwt_secret_key=jwt_secret_key,
             jwt_algorithm=jwt_algorithm,
             jwt_issuer=os.getenv("JWT_ISSUER", "ai-career-intelligence-api"),

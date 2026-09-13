@@ -7,7 +7,6 @@ import re
 from typing import Any
 
 from ai.common.data import CareerDataRepository
-from ai.common.errors import InvalidInputError
 from ai.common.gemini import GeminiClient
 from ai.common.text import clean_text, extract_sections_from_text, normalize_skill, parse_user_skills
 from ai.skill_gap.service import SkillGapService
@@ -132,44 +131,16 @@ class InterviewService:
         if gap_score < 70: suggestions.append("Close the key skill gaps before interviews.")
         return {"target_role": role, "final_interview_readiness_score": final, "level": level, "technical_score": technical, "project_score": project["project_readiness_score"], "certification_score": certification["certification_readiness_score"], "dsa_score": dsa["dsa_score"], "communication_score": communication["communication_score"], "experience_score": experience["experience_score"], "skill_gap_score": gap_score, "matched_skills": matched, "missing_skills": missing, "matched_keywords": matched_keywords, "missing_keywords": missing_keywords, "project_notes": project["project_notes"], "certification_notes": certification["certification_notes"], "dsa_hits": dsa["dsa_hits"], "bullet_count": communication["bullet_count"], "text_length": communication["text_length"], "suggestions": suggestions}
 
-    def evaluate_answer(self, *, question: Any, answer: str) -> dict[str, Any]:
-        if not answer.strip():
-            raise InvalidInputError("Answer text is required.")
-        if self._gemini is None:
-            raise InvalidInputError("Interview answer evaluation is not configured.")
-        result = self._gemini.json(
-            prompt=(
-                "Evaluate this interview answer against the question. Return only JSON with these keys: "
-                "score (number 0-100), strengths (array of strings), improvements (array of strings), "
-                "feedback (string), suggested_improvement (string), stronger_response (string).\n\n"
-                f"Question: {question.question_text}\n"
-                f"Category: {question.category or 'general'}\n"
-                f"Difficulty: {question.difficulty or 'medium'}\n"
-                f"Answer guidance: {question.reference_answer or 'Use a clear, structured answer with specific reasoning and examples.'}\n"
-                f"Candidate answer: {answer.strip()}"
-            ),
-            system_instruction=(
-                "You are a rigorous interview coach. Assess only the candidate answer provided. "
-                "Do not invent experience or facts. Keep feedback actionable and concise."
-            ),
-        )
-        if "error" in result:
-            raise InvalidInputError(str(result["error"]))
-        score = result.get("score")
-        if not isinstance(score, (int, float)):
-            raise InvalidInputError("Interview evaluation did not return a valid score.")
-        strengths = result.get("strengths", [])
-        improvements = result.get("improvements", [])
-        if not isinstance(strengths, list) or not isinstance(improvements, list):
-            raise InvalidInputError("Interview evaluation did not return valid feedback lists.")
-        return {
-            "score": max(0.0, min(100.0, float(score))),
-            "strengths": [str(item) for item in strengths],
-            "improvements": [str(item) for item in improvements],
-            "feedback": str(result.get("feedback", "")),
-            "suggested_improvement": str(result.get("suggested_improvement", "")),
-            "stronger_response": str(result.get("stronger_response", "")),
-        }
+    def evaluate_answer(self, answer: str = "", question: Any = None) -> dict[str, Any]:
+        """Evaluate an interview answer.
+
+        Intentionally not implemented: the recovered Colab source did not
+        include answer evaluation, and the feature is deliberately not offered.
+        Raising NotImplementedError lets the API layer respond with a structured
+        501 feature_not_available (see CareerApplicationService._call_ai) while
+        keeping the call surface backward compatible with existing callers.
+        """
+        raise NotImplementedError("Interview answer evaluation is not implemented.")
 
     @staticmethod
     def _project_readiness(sections: dict[str, str]) -> dict[str, Any]:

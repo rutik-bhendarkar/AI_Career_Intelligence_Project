@@ -82,8 +82,12 @@ def test_slow_ai_operation_returns_structured_504_instead_of_hanging() -> None:
     async def run() -> None:
         from backend.app.api.router import _run_ai
 
-        async def never() -> str:
-            await asyncio.sleep(10)
+        # Must be a *synchronous* blocking call: run_in_threadpool executes the
+        # callable directly in a worker thread, so an async def would simply
+        # return an (unawaited) coroutine instantly and the deadline would
+        # never fire. A real sync sleep is what _run_ai is designed to bound.
+        def never() -> str:
+            time.sleep(5)
             return "too late"
 
         try:

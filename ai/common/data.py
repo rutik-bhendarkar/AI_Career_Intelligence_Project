@@ -18,7 +18,10 @@ class CareerDataRepository:
     settings: AISettings
     _frames: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
     _derived: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
-    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    # Reentrant so derived-map builders can safely call self.frame() while
+    # already holding the lock (see alias_map/role_skill_map below); a plain
+    # Lock self-deadlocks on first use.
+    _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
 
     _files = {
         "career_roles": "career_roles_clean.csv",

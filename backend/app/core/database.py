@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from functools import lru_cache
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from .config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 def normalize_database_url(database_url: str) -> str:
@@ -34,8 +39,19 @@ def create_engine_from_url(
     pool_size: int = 5,
     max_overflow: int = 10,
     pool_recycle_seconds: int = 1800,
+    pool_timeout_seconds: int = 30,
+    connect_timeout_seconds: int = 10,
+    read_timeout_seconds: int = 30,
+    write_timeout_seconds: int = 30,
 ) -> Engine:
-    """Create an engine with resilient pooling for MySQL and sensible test support."""
+    """Create an engine with resilient, bounded pooling for MySQL and test support.
+
+    MySQL engines receive explicit PyMySQL connect/read/write timeouts so an
+    unreachable host (for example a stale Railway private ``*.railway.internal``
+    endpoint, or a TLS-required proxy that accepts TCP but stalls the handshake)
+    fails fast instead of blocking the FastAPI lifespan startup forever. SQLite
+    keeps its existing test-friendly configuration.
+    """
     database_url = normalize_database_url(database_url)
     url = make_url(database_url)
     if url.get_backend_name() == "sqlite":
@@ -52,6 +68,12 @@ def create_engine_from_url(
         pool_size=pool_size,
         max_overflow=max_overflow,
         pool_recycle=pool_recycle_seconds,
+        pool_timeout=pool_timeout_seconds,
+        connect_args={
+            "connect_timeout": connect_timeout_seconds,
+            "read_timeout": read_timeout_seconds,
+            "write_timeout": write_timeout_seconds,
+        },
     )
 
 
@@ -63,6 +85,10 @@ def get_engine() -> Engine:
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
         pool_recycle_seconds=settings.db_pool_recycle_seconds,
+        pool_timeout_seconds=settings.db_pool_timeout_seconds,
+        connect_timeout_seconds=settings.db_connect_timeout_seconds,
+        read_timeout_seconds=settings.db_read_timeout_seconds,
+        write_timeout_seconds=settings.db_write_timeout_seconds,
     )
 
 
@@ -98,8 +124,52 @@ def session_scope(session_factory: sessionmaker[Session] | None = None) -> Itera
         session.close()
 
 
-def init_db(engine: Engine | None = None) -> None:
-    """Create all application tables. Use Alembic migrations for future changes."""
+def init_db(
+    engine: Engine | None = None,
+    *,
+    max_attempts: int | None = None,
+    retry_delay_seconds: float | None = None,
+) -> None:
+    """Create all application tables. Use Alembic migrations for future changes.
+
+    Initialization is bounded so the FastAPI lifespan can never wait forever on
+    an unreachable database: every connect carries a PyMySQL timeout, transient
+    connection failures retry a small number of times with a short delay, and
+    the final failure is raised for the caller to handle (the lifespan bounds it
+    with an overall deadline as well).
+    """
     from backend.app.models import Base  # Imports every mapped model before creation.
 
-    Base.metadata.create_all(bind=engine or get_engine())
+    if max_attempts is None or retry_delay_seconds is None:
+        settings = get_settings()
+        if max_attempts is None:
+            max_attempts = settings.db_init_retry_attempts
+        if retry_delay_seconds is None:
+            retry_delay_seconds = settings.db_init_retry_delay_seconds
+
+    total_attempts = max(1, int(max_attempts))
+    target = engine or get_engine()
+    last_error: Exception | None = None
+    for attempt in range(1, total_attempts + 1):
+        try:
+            Base.metadata.create_all(bind=target)
+            return
+        except OperationalError as exc:
+            last_error = exc
+            if attempt == total_attempts:
+                break
+            logger.warning(
+                "Database initialization attempt %d/%d failed; retrying in %.0fs: %s",
+                attempt,
+                total_attempts,
+                retry_delay_seconds,
+                exc,
+            )
+            time.sleep(retry_delay_seconds)
+
+    if last_error is not None:
+        logger.error(
+            "Database initialization failed after %d attempts; giving up.",
+            total_attempts,
+        )
+        raise last_error

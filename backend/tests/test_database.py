@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import pytest
 from sqlalchemy import inspect, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
-from backend.app.core.database import create_engine_from_url, normalize_database_url
+from backend.app.core.database import create_engine_from_url, init_db, normalize_database_url
 from backend.app.models import (
+    Base,
     CareerGoal,
     CareerPrediction,
     CareerRoadmap,
@@ -58,6 +60,56 @@ def test_database_connection(engine):
 
 def test_all_application_tables_are_created(engine):
     assert EXPECTED_TABLES <= set(inspect(engine).get_table_names())
+
+
+def test_mysql_engine_has_bounded_connect_and_pool_timeouts():
+    import inspect
+
+    # A MySQL URL must construct an engine whose connections and pool waits are
+    # explicitly bounded so an unreachable host cannot hang startup forever.
+    engine = create_engine_from_url(
+        "mysql+pymysql://user:password@host:3306/database",
+        pool_timeout_seconds=7,
+        connect_timeout_seconds=3,
+        read_timeout_seconds=21,
+        write_timeout_seconds=17,
+    )
+    try:
+        assert engine.pool.timeout() == 7
+        cparams = inspect.getclosurevars(engine.pool._creator).nonlocals["cparams"]
+        assert cparams["connect_timeout"] == 3
+        assert cparams["read_timeout"] == 21
+        assert cparams["write_timeout"] == 17
+    finally:
+        engine.dispose()
+
+
+def test_init_db_retries_transient_connection_failures(monkeypatch):
+    attempts = {"count": 0}
+    real_create_all = Base.metadata.create_all
+
+    def flaky_create_all(bind=None, **kwargs):
+        attempts["count"] += 1
+        if attempts["count"] < 3:
+            raise OperationalError("statement", {}, ConnectionError("server is not reachable"))
+        return real_create_all(bind=bind, **kwargs)
+
+    monkeypatch.setattr(Base.metadata, "create_all", flaky_create_all)
+    init_db(create_engine_from_url("sqlite+pysqlite:///:memory:"), max_attempts=3, retry_delay_seconds=0)
+    assert attempts["count"] == 3
+
+
+def test_init_db_raises_after_retries_are_exhausted(monkeypatch):
+    attempts = {"count": 0}
+
+    def always_fail(bind=None, **kwargs):
+        attempts["count"] += 1
+        raise OperationalError("statement", {}, ConnectionError("server is not reachable"))
+
+    monkeypatch.setattr(Base.metadata, "create_all", always_fail)
+    with pytest.raises(OperationalError):
+        init_db(create_engine_from_url("sqlite+pysqlite:///:memory:"), max_attempts=2, retry_delay_seconds=0)
+    assert attempts["count"] == 2
 
 
 def test_basic_crud_and_relationships(db_session):

@@ -14,7 +14,10 @@ class CareerArtifacts:
 
     def __init__(self, settings: AISettings) -> None:
         self.settings = settings
-        self._lock = threading.Lock()
+        # Reentrant: load_encoder/load_scaler hold the lock while calling
+        # _load_joblib, which also locks to update the cache. A plain Lock
+        # self-deadlocks on that nesting.
+        self._lock = threading.RLock()
         self._classifier: Any | None = None
         self._encoder: Any | None = None
         self._scaler: Any | None = None
