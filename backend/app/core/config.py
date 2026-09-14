@@ -84,6 +84,7 @@ class Settings:
     db_write_timeout_seconds: int
     db_init_retry_attempts: int
     db_init_retry_delay_seconds: int
+    db_init_retry_max_delay_seconds: int
     db_startup_timeout_seconds: int
     jwt_secret_key: str
     jwt_algorithm: str
@@ -134,6 +135,7 @@ class Settings:
             db_write_timeout_seconds=_positive_int("DB_WRITE_TIMEOUT_SECONDS", 30),
             db_init_retry_attempts=_positive_int("DB_INIT_RETRY_ATTEMPTS", 3),
             db_init_retry_delay_seconds=_positive_int("DB_INIT_RETRY_DELAY_SECONDS", 2),
+            db_init_retry_max_delay_seconds=_positive_int("DB_INIT_RETRY_MAX_DELAY_SECONDS", 60),
             db_startup_timeout_seconds=_positive_int("DB_STARTUP_TIMEOUT_SECONDS", 60),
             jwt_secret_key=jwt_secret_key,
             jwt_algorithm=jwt_algorithm,

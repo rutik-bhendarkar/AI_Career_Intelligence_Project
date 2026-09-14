@@ -6,7 +6,12 @@ import pytest
 from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from backend.app.core.database import create_engine_from_url, init_db, normalize_database_url
+from backend.app.core.database import (
+    check_db_connected,
+    create_engine_from_url,
+    init_db,
+    normalize_database_url,
+)
 from backend.app.models import (
     Base,
     CareerGoal,
@@ -110,6 +115,75 @@ def test_init_db_raises_after_retries_are_exhausted(monkeypatch):
     with pytest.raises(OperationalError):
         init_db(create_engine_from_url("sqlite+pysqlite:///:memory:"), max_attempts=2, retry_delay_seconds=0)
     assert attempts["count"] == 2
+
+
+def test_init_db_uses_exponential_backoff_between_attempts(monkeypatch):
+    attempts = {"count": 0}
+    sleeps: list[float] = []
+    real_create_all = Base.metadata.create_all
+
+    def flaky_create_all(bind=None, **kwargs):
+        attempts["count"] += 1
+        if attempts["count"] < 3:
+            raise OperationalError("statement", {}, ConnectionError("server is not reachable"))
+        return real_create_all(bind=bind, **kwargs)
+
+    monkeypatch.setattr(Base.metadata, "create_all", flaky_create_all)
+    monkeypatch.setattr(
+        "backend.app.core.database.time.sleep", lambda seconds: sleeps.append(float(seconds))
+    )
+    init_db(
+        create_engine_from_url("sqlite+pysqlite:///:memory:"),
+        max_attempts=3,
+        retry_delay_seconds=1,
+    )
+    assert attempts["count"] == 3
+    # Delay grows exponentially: base, then base*2.
+    assert sleeps == [1.0, 2.0]
+
+
+def test_init_db_exponential_backoff_is_capped(monkeypatch):
+    attempts = {"count": 0}
+    sleeps: list[float] = []
+
+    def always_fail(bind=None, **kwargs):
+        attempts["count"] += 1
+        raise OperationalError("statement", {}, ConnectionError("server is not reachable"))
+
+    monkeypatch.setattr(Base.metadata, "create_all", always_fail)
+    monkeypatch.setattr(
+        "backend.app.core.database.time.sleep", lambda seconds: sleeps.append(float(seconds))
+    )
+    with pytest.raises(OperationalError):
+        init_db(
+            create_engine_from_url("sqlite+pysqlite:///:memory:"),
+            max_attempts=4,
+            retry_delay_seconds=10,
+            max_delay_seconds=15,
+        )
+    assert attempts["count"] == 4
+    # Un-capped would be [10, 20, 40]; the cap turns the growth into [10, 15, 15].
+    assert sleeps == [10.0, 15.0, 15.0]
+
+
+def test_check_db_connected_reports_a_reachable_database(engine):
+    assert check_db_connected(engine) is True
+
+
+def test_check_db_connected_reports_unreachable_database():
+    # A fully qualified MySQL URL normalizes to PyMySQL and fails fast against
+    # an unroutable host; the probe must return False instead of raising.
+    engine = create_engine_from_url(
+        "mysql+pymysql://user:password@10.255.255.1:3306/unreachable",
+        connect_timeout_seconds=1,
+        read_timeout_seconds=1,
+        write_timeout_seconds=1,
+        pool_timeout_seconds=1,
+    )
+    try:
+        assert check_db_connected(engine) is False
+    finally:
+        engine.dispose()
 
 
 def test_basic_crud_and_relationships(db_session):

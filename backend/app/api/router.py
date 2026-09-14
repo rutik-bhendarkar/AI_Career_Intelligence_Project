@@ -9,11 +9,11 @@ from typing import Annotated, Any, Callable
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials
-from sqlalchemy import text
 
 from backend.app.api.deps import CurrentUser, DatabaseSession, bearer_scheme
 from backend.app.api.serializers import serialize, user_response
 from backend.app.core.config import Settings, get_settings
+from backend.app.core.database import check_db_connected
 from backend.app.core.errors import APIError
 from backend.app.schemas.api import (
     CareerPathRequest, CareerPredictRequest, CourseRecommendRequest, GoalCreateRequest,
@@ -54,9 +54,14 @@ async def _run_ai(operation: Callable[[], Any], *, timeout_seconds: float, opera
 
 
 @router.get("/health", tags=["system"])
-def health(db: DatabaseSession) -> dict[str, str]:
-    db.execute(text("SELECT 1"))
-    return {"status": "ok", "database": "connected"}
+def health() -> dict[str, str]:
+    """Liveness probe: answers even when MySQL is down.
+
+    The ``database`` field reflects a quick, strictly bounded connectivity
+    probe; the endpoint itself never depends on the database being initialized
+    or reachable, so Railway can always see the application.
+    """
+    return {"status": "ok", "database": "connected" if check_db_connected() else "unavailable"}
 
 
 @router.post("/auth/register", status_code=status.HTTP_201_CREATED, tags=["auth"])
