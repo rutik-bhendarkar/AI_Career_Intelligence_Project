@@ -27,7 +27,12 @@ function SocialButtons({ verb }: { verb: "continue with" | "sign up with" }) {
   </div>;
 }
 
-function CareerVisual({ signUp }: { signUp: boolean }) {
+/**
+ * Shared auth/start artwork. `lines` and `badge` let the Guest Mode start page
+ * reuse the exact same visual language without duplicating it.
+ */
+export function CareerVisual({ signUp = false, lines, badge = "✦ Your next chapter starts here" }: { signUp?: boolean; lines?: readonly [string, string] | readonly string[]; badge?: string }) {
+  const copy = lines ?? (signUp ? ["Build Skills.", "Build Dreams."] : ["Same You.", "A Brighter Future."]);
   return <aside className="auth-visual" aria-label="Career journey illustration">
     <div className="auth-visual-glow" />
     <div className="auth-stars" aria-hidden="true">✦　·　✧　·　✦</div>
@@ -35,8 +40,8 @@ function CareerVisual({ signUp }: { signUp: boolean }) {
     <div className="auth-mountain auth-mountain-mid" />
     <div className="auth-mountain auth-mountain-front" />
     <div className="auth-path" aria-hidden="true" />
-    <div className="auth-visual-copy"><p>{signUp ? "Build Skills." : "Same You."}</p><p>{signUp ? "Build Dreams." : "A Brighter Future."}</p></div>
-    <div className="auth-visual-badge">✦ Your next chapter starts here</div>
+    <div className="auth-visual-copy"><p>{copy[0]}</p><p>{copy[1]}</p></div>
+    <div className="auth-visual-badge">{badge}</div>
   </aside>;
 }
 
@@ -92,6 +97,10 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
           </form>
           <SocialButtons verb={signUp ? "sign up with" : "continue with"} />
           <p className="auth-switch">{signUp ? "Already have an account?" : "Don't have an account?"} <Link href={signUp ? "/login" : "/signup"}>{signUp ? "Login" : "Create account"}</Link></p>
+          <div className="auth-guest-block">
+            <p className="auth-guest-copy">Prefer not to create an account? <strong>Guest Mode</strong> is a local career session: no email, no password, stored only in this browser.</p>
+            <Link href="/start" className="auth-guest-button">Continue as Guest</Link>
+          </div>
         </div>
       </div>
     </section>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useGuest } from "@/lib/guest-context";
 import { cn } from "@/lib/cn";
 import { AiBrandIcon } from "@/components/ui/ai-brand-icon";
 
@@ -195,6 +196,7 @@ export function Brand() {
 }
 
 export function Sidebar({ mobile = false, onNavigate }: { mobile?: boolean; onNavigate?: () => void }) {
+  const { isGuest } = useGuest();
   return (
     <aside
       className={cn(
@@ -210,7 +212,7 @@ export function Sidebar({ mobile = false, onNavigate }: { mobile?: boolean; onNa
       </div>
 
       <p className="mt-auto px-3 pb-1 pt-6 text-xs leading-5 text-muted">
-        Your career information is private to your account.
+        {isGuest ? "Guest Mode: this career session is saved locally on this device." : "Your career information is private to your account."}
       </p>
     </aside>
   );

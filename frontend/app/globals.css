@@ -85,6 +85,12 @@ button, input, select, textarea { font: inherit; }
 .auth-social-button:hover { border-color: rgb(var(--primary)); background: rgb(var(--primary) / 0.05); }
 .auth-switch { margin-top: 28px; color: rgb(var(--muted)); text-align: center; font-size: 12px; }
 .auth-switch a { color: rgb(var(--primary)); font-weight: 800; }
+.auth-hint { margin-top: 16px; color: rgb(var(--muted)); text-align: center; font-size: 12px; }
+.auth-guest-block { margin-top: 26px; padding-top: 22px; border-top: 1px solid rgb(var(--border)); }
+.auth-guest-copy { color: rgb(var(--muted)); font-size: 12px; line-height: 1.65; }
+.auth-guest-copy strong { color: rgb(var(--foreground)); font-weight: 800; }
+.auth-guest-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; margin-top: 14px; border: 1px solid rgb(var(--border)); border-radius: 10px; color: rgb(var(--primary)); background: rgb(var(--surface-muted)); font-size: 13px; font-weight: 800; }
+.auth-guest-button:hover { border-color: rgb(var(--primary)); background: rgb(var(--primary) / 0.08); }
 .auth-visual { position: relative; min-height: 100vh; overflow: hidden; background: linear-gradient(150deg, #dce9ff 0%, #a8c8ff 42%, #536eb2 100%); isolation: isolate; }
 :root[data-theme='dark'] .auth-visual { background: linear-gradient(150deg, #152449 0%, #263b75 42%, #101831 100%); }
 .auth-visual-glow { position: absolute; inset: -20% -10% 35%; border-radius: 50%; background: radial-gradient(circle, rgb(255 255 255 / 0.8), transparent 68%); opacity: 0.75; }

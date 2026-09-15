@@ -3,19 +3,31 @@
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../lib/auth-context";
+import { useGuest } from "../../lib/guest-context";
+import { hasWorkspaceIdentity } from "../../lib/guest-session";
 
-/** Wrap page content to redirect only after persisted-session restoration completes. */
-export function ProtectedRoute({ children, redirectTo = "/login" }: { children: ReactNode; redirectTo?: string }) {
+/**
+ * Wrap page content to redirect only after persisted-session restoration completes.
+ *
+ * Workspace access is granted to either a signed-in account or a local Guest/Demo
+ * session, so the career workspace stays usable while the login flow's database is
+ * unavailable. Guests are never sent to /login (that would loop); they return to
+ * the start page. Set `allowGuest={false}` to require a real account again.
+ */
+export function ProtectedRoute({ children, redirectTo = "/start", allowGuest = true }: { children: ReactNode; redirectTo?: string; allowGuest?: boolean }) {
   const { user, isLoading } = useAuth();
+  const { guestName, isLoading: guestLoading } = useGuest();
   const router = useRouter();
+  const restoring = isLoading || guestLoading;
+  const hasIdentity = hasWorkspaceIdentity(Boolean(user), guestName, allowGuest);
 
   useEffect(() => {
-    if (!isLoading && !user) {
+    if (!restoring && !hasIdentity) {
       router.replace(redirectTo);
     }
-  }, [isLoading, redirectTo, router, user]);
+  }, [hasIdentity, redirectTo, restoring, router]);
 
-  if (isLoading) {
+  if (restoring) {
     return (
       <div className="grid min-h-screen place-items-center bg-canvas text-foreground">
         <div className="rounded-panel border border-border bg-surface px-5 py-3 text-sm font-medium text-muted">
@@ -25,11 +37,11 @@ export function ProtectedRoute({ children, redirectTo = "/login" }: { children: 
     );
   }
 
-  if (!user) {
+  if (!hasIdentity) {
     return (
       <div className="grid min-h-screen place-items-center bg-canvas text-foreground">
         <div className="rounded-panel border border-border bg-surface px-5 py-3 text-sm font-medium text-muted">
-          Redirecting to login…
+          Taking you to the start page…
         </div>
       </div>
     );
