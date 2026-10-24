@@ -1,7 +1,6 @@
 import { ApiError, apiClient } from "./api-client";
 import { authStorage } from "@/lib/auth-storage";
 import { getApiUrl } from "@/lib/api-config";
-import { guestFallbackMessage, guestServiceUnavailableMessage } from "@/lib/guest-session";
 import type { CareerHealth, CareerPrediction, CareerPredictionResult, CourseRecommendation, CourseResult, Goal, InterviewEvaluation, InterviewPack, InterviewSession, MentorConversation, Resume, ResumeAnalysis, ResumeUploadResult, Roadmap, RoadmapResult, SkillAnalysisResult, SkillHistory } from "@/types/career";
 import type { ProfileUpdate, UserProfile } from "@/types/auth";
 
@@ -32,13 +31,12 @@ export const careerService = {
       request.setRequestHeader("Accept", "application/json");
       const token = authStorage.getToken(); if (token) request.setRequestHeader("Authorization", `Bearer ${token}`);
       request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress?.(Math.round(event.loaded / event.total * 100)); };
-      request.onerror = () => reject(new ApiError(0, "network_error", guestServiceUnavailableMessage(0, "network_error") ?? "The upload could not reach the API. Please retry."));
+      request.onerror = () => reject(new ApiError(0, "network_error", "The upload could not reach the API. Please retry."));
       request.onload = () => {
         const data: unknown = (() => { try { return JSON.parse(request.responseText); } catch { return undefined; } })();
         if (request.status < 200 || request.status >= 300) {
           const body = data as { error?: { code?: string; message?: string } } | undefined;
-          const code = body?.error?.code ?? "upload_failed";
-          reject(new ApiError(request.status, code, guestFallbackMessage(request.status, code) ?? guestServiceUnavailableMessage(request.status, code) ?? body?.error?.message ?? "Resume upload failed.")); return;
+          reject(new ApiError(request.status, body?.error?.code ?? "upload_failed", body?.error?.message ?? "Resume upload failed.")); return;
         }
         resolve(data as ResumeUploadResult);
       };

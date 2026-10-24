@@ -1,6 +1,5 @@
 import { buildApiUrl } from "@/lib/api-config";
 import { authStorage } from "@/lib/auth-storage";
-import { guestFallbackMessage, guestServiceUnavailableMessage } from "@/lib/guest-session";
 import type { ApiErrorBody } from "@/types/api";
 
 export class ApiError extends Error {
@@ -43,9 +42,6 @@ export async function apiClient<T>(path: string, options: RequestOptions = {}): 
     const token = authStorage.getToken();
     if (token) requestHeaders.set("Authorization", `Bearer ${token}`);
   }
-  // A Guest / Demo session sends no bearer token, so an auth rejection has to be
-  // explained in Guest Mode wording instead of surfacing a raw 401.
-  const anonymousRequest = !authStorage.getToken();
 
   const url = buildApiUrl(path);
   let response: Response | undefined;
@@ -70,18 +66,14 @@ export async function apiClient<T>(path: string, options: RequestOptions = {}): 
   }
   if (!response) {
     const isTimeout = networkError instanceof Error && networkError.name === "AbortError";
-    const message = (anonymousRequest ? guestServiceUnavailableMessage(0, "network_error") : undefined) ?? (isTimeout ? "The request timed out. Please check your connection and retry." : networkError instanceof Error && networkError.message ? networkError.message : "The API could not be reached. Please retry.");
-    throw new ApiError(0, "network_error", message);
+    throw new ApiError(0, "network_error", isTimeout ? "The request timed out. Please check your connection and retry." : networkError instanceof Error && networkError.message ? networkError.message : "The API could not be reached. Please retry.");
   }
   if (response.status === 204) return undefined as T;
 
   const data: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const error = data as Partial<ApiErrorBody> | undefined;
-    const code = error?.error?.code ?? "request_failed";
-    // Status and code are preserved so callers can still react to the real failure.
-    const guestMessage = anonymousRequest ? guestFallbackMessage(response.status, code) ?? guestServiceUnavailableMessage(response.status, code) : undefined;
-    throw new ApiError(response.status, code, guestMessage ?? error?.error?.message ?? "The request failed.");
+    throw new ApiError(response.status, error?.error?.code ?? "request_failed", error?.error?.message ?? "The request failed.");
   }
   return data as T;
 }

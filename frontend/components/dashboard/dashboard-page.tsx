@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useCallback } from "react";
-import { GuestModeBanner } from "@/components/guest";
 import { Badge, Card, CircularProgress, EmptyState, QueryState } from "@/components/ui";
 import { useAuth } from "@/lib/auth-context";
 import { dateLabel, percent, titleCase } from "@/lib/format";
-import { useGuest } from "@/lib/guest-context";
 import { useResource } from "@/lib/use-resource";
 import { careerService } from "@/services/career-service";
 
@@ -20,18 +18,16 @@ function MetricTile({ title, value, description, tone = "primary" }: { title: st
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const { guestName } = useGuest();
   const load = useCallback(() => Promise.all([careerService.careerHealth(), careerService.careerHistory(), careerService.skillHistory(), careerService.courseHistory(), careerService.roadmaps(), careerService.interviewHistory(), careerService.goals()]).then(([health, predictions, skills, courses, roadmaps, interviews, goals]) => ({ health, predictions, skills, courses, roadmaps, interviews, goals })), []);
   const { data, loading, error, refresh } = useResource(load);
   const prediction = data?.predictions[0];
   const roadmap = data?.roadmaps[0];
   const interview = data?.interviews[0];
   const activeGoals = data?.goals.filter((goal) => goal.status !== "completed") ?? [];
-  const firstName = guestName ?? user?.full_name.split(" ")[0] ?? "there";
+  const firstName = user?.full_name.split(" ")[0] ?? "there";
 
   return <div className="dashboard-page">
-    <GuestModeBanner />
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Your workspace</p><h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{guestName ? "Welcome" : "Welcome back"}, {firstName}! <span aria-hidden="true">👋</span></h1><p className="mt-2 text-sm text-muted">{guestName ? "Let\u0027s build your next career step." : "Let\u0027s build a better future together."}</p></div><Link href="/career" className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-semibold text-primary shadow-sm hover:bg-surface-muted">Run an analysis</Link></div>
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Your workspace</p><h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Welcome back, {firstName}! <span aria-hidden="true">👋</span></h1><p className="mt-2 text-sm text-muted">Let&apos;s build a better future together.</p></div><Link href="/career" className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-semibold text-primary shadow-sm hover:bg-surface-muted">Run an analysis</Link></div>
     <QueryState loading={loading} error={error} onRetry={refresh}>{data && <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><MetricTile title="Career Match" value={prediction?.confidence_score != null ? percent(prediction.confidence_score * 100) : "Not available yet"} description={prediction ? prediction.predicted_role : "Complete your first analysis"} tone="primary" /><MetricTile title="Skill Readiness" value={data.skills.length ? percent(data.health.readiness_score) : "Not available yet"} description={data.skills.length ? "Based on your saved skill analysis" : "Complete your first analysis"} tone="green" /><MetricTile title="Recommended Courses" value={data.courses.length || "Not available yet"} description={data.courses.length ? "Saved to your learning history" : "Explore learning recommendations"} tone="orange" /><MetricTile title="Interview Score" value={interview?.overall_score != null ? percent(interview.overall_score) : "Not available yet"} description={interview ? "From your latest practice session" : "Start a practice set"} tone="blue" /></div>
       <div className="grid gap-6 xl:grid-cols-[1.12fr_.88fr]">
