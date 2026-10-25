@@ -6,7 +6,21 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from .errors import ConfigurationError
+
+# Load a local .env for development, matching the convention in
+# backend/app/core/config.py: values from the actual environment always win
+# (load_dotenv never overrides them), and a missing .env file is a no-op.
+# The ai package is at the repository root, so load the repository-root .env;
+# the backend also loads backend/.env (which takes precedence) via
+# backend/app/core/config.py.
+_load_dotenv_paths = (
+    Path(__file__).resolve().parents[2] / ".env",  # repository root
+)
+for _dotenv_file in _load_dotenv_paths:
+    load_dotenv(_dotenv_file)
 
 
 def _project_root() -> Path:
