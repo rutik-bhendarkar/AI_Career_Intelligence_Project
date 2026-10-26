@@ -58,7 +58,7 @@ export const careerService = {
   createGoal(payload: { title: string; description?: string; target_date?: string; target_value?: number }) { return apiClient<Goal>("/api/goals", { method: "POST", body: payload }); },
   updateGoal(goalId: number, payload: { title?: string; description?: string; status?: string; target_date?: string; target_value?: number; current_value?: number }) { return apiClient<Goal>(`/api/goals/${goalId}`, { method: "PUT", body: payload }); },
   addGoalProgress(goalId: number, payload: { value?: number; progress_percent?: number; note?: string }) { return apiClient<unknown>(`/api/goals/${goalId}/progress`, { method: "POST", body: payload }); },
-  mentorChat(payload: { message: string; conversation_id?: string; target_role?: string }) { return apiClient<{ conversation_id: string; reply: string }>("/api/mentor/chat", { method: "POST", body: payload, timeoutMs: 105000 }); },
-  mentorHistory() { return apiClient<MentorConversation[]>("/api/mentor/history"); },
+  mentorChat(payload: { message: string; conversation_id?: string; target_role?: string }, request?: { signal?: AbortSignal }) { return apiClient<{ conversation_id: string; reply: string }>("/api/mentor/chat", { method: "POST", body: payload, timeoutMs: 105000, signal: request?.signal }); },
+  mentorHistory(conversation_id?: string) { const path = conversation_id ? `/api/mentor/history?conversation_id=${encodeURIComponent(conversation_id)}` : "/api/mentor/history"; return apiClient<MentorConversation[]>(path); },
   updateProfile(payload: ProfileUpdate) { return apiClient<UserProfile>("/api/auth/profile", { method: "PUT", body: payload }); },
 };

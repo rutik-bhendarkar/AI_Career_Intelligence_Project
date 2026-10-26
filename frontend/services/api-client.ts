@@ -22,6 +22,8 @@ type RequestOptions = Omit<RequestInit, "body" | "headers" | "signal"> & {
   retry?: boolean;
   /** Per-attempt timeout in milliseconds (defaults to 15000). */
   timeoutMs?: number;
+  /** Abort signal passed through to fetch (used to cancel in-flight AI requests). */
+  signal?: AbortSignal;
 };
 
 function isNativeBody(value: unknown): value is BodyInit {
@@ -49,12 +51,18 @@ export async function apiClient<T>(path: string, options: RequestOptions = {}): 
   for (let attempt = 0; attempt < (retry ? 2 : 1); attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // Chain an optional caller-supplied signal (e.g. a user "Stop" action) onto
+    // the controller used by fetch so either source can cancel the request.
+    if (init.signal) {
+      if (init.signal.aborted) controller.abort();
+      else init.signal.addEventListener("abort", () => controller.abort(), { once: true });
+    }
     try {
       response = await fetch(url, {
         ...init,
+        signal: controller.signal,
         body: body === undefined ? undefined : isNativeBody(body) ? body : JSON.stringify(body),
         headers: requestHeaders,
-        signal: controller.signal,
       });
       if (response.status < 500 || attempt === 1) break;
     } catch (error) {
