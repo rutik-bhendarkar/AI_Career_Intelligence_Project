@@ -9,7 +9,7 @@ from typing import Any
 
 from ai.common.data import CareerDataRepository
 from ai.common.errors import DependencyUnavailableError, InvalidInputError
-from ai.common.text import clean_text, extract_sections_from_text, normalize_skill
+from ai.common.text import clean_text, clean_text_preserve_lines, extract_sections_from_text, normalize_skill
 
 
 class ResumeParser:
@@ -28,7 +28,7 @@ class ResumeParser:
                 page_text = page.extract_text()
                 if page_text:
                     text += page_text + "\n"
-        return clean_text(text)
+        return clean_text_preserve_lines(text)
 
     @staticmethod
     def _extract_docx(path: Path) -> str:
@@ -36,11 +36,11 @@ class ResumeParser:
             from docx import Document
         except ImportError as exc:
             raise DependencyUnavailableError("python-docx is required for DOCX resume parsing.") from exc
-        return clean_text("\n".join(paragraph.text.strip() for paragraph in Document(path).paragraphs if paragraph.text.strip()))
+        return clean_text_preserve_lines("\n".join(paragraph.text.strip() for paragraph in Document(path).paragraphs if paragraph.text.strip()))
 
     @staticmethod
     def _extract_txt(path: Path) -> str:
-        return clean_text(path.read_text(encoding="utf-8", errors="ignore"))
+        return clean_text_preserve_lines(path.read_text(encoding="utf-8", errors="ignore"))
 
     @staticmethod
     def _ocr_pdf(path: Path) -> str:
@@ -49,7 +49,7 @@ class ResumeParser:
             from pdf2image import convert_from_path
         except ImportError as exc:
             raise DependencyUnavailableError("pytesseract and pdf2image are required for OCR PDF fallback.") from exc
-        return clean_text("\n".join(filter(None, (pytesseract.image_to_string(page) for page in convert_from_path(path, dpi=250)))))
+        return clean_text_preserve_lines("\n".join(filter(None, (pytesseract.image_to_string(page) for page in convert_from_path(path, dpi=250)))))
 
     def load_resume_text(self, file_path: str | Path) -> str:
         path = Path(file_path)

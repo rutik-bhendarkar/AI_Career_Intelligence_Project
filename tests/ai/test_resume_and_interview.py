@@ -18,6 +18,59 @@ def test_resume_invalid_path(repository):
         ResumeParser(repository).parse("missing_resume.txt")
 
 
+def test_resume_parser_preserves_newlines_for_section_detection(repository, tmp_path):
+    """The parser must keep newlines so extract_sections_from_text can split lines."""
+    from ai.resume import ResumeParser
+    resume = tmp_path / "resume.txt"
+    resume.write_text(
+        "Jane Doe\n"
+        "jane@example.com\n"
+        "Summary\n"
+        "Data scientist with Python experience\n"
+        "Skills\n"
+        "Python, SQL, AWS, Machine Learning\n"
+        "Projects\n"
+        "Built a recommendation engine\n"
+        "Education\n"
+        "B.S. Computer Science\n",
+        encoding="utf-8",
+    )
+    parsed = ResumeParser(repository).parse(str(resume))
+    sections = parsed["sections"]
+    assert "summary" in sections
+    assert "skills" in sections
+    assert "projects" in sections
+    assert "education" in sections
+
+
+def test_ats_analyzer_detects_sections_and_scores(repository):
+    from ai.career_recommendation.artifacts import CareerArtifacts
+    from ai.resume.analysis import ResumeAnalysisService
+    service = ResumeAnalysisService(repository, CareerArtifacts(repository))
+    resume_text = (
+        "Jane Doe\n"
+        "jane@example.com\n"
+        "Summary\nData scientist with Python experience\n"
+        "Skills\nPython, SQL, AWS, Machine Learning\n"
+        "Projects\nBuilt a recommendation engine\n"
+        "Education\nB.S. Computer Science\n"
+    )
+    result = service.ats_analyzer({"raw_text": resume_text, "sections": {}}, "Data Scientist")
+    assert result["section_score"] > 0
+    assert "summary" in result["present_sections"]
+    assert "skills" in result["present_sections"]
+    assert "education" in result["present_sections"]
+
+
+def test_resume_text_and_sections_returns_raw_uncleaned():
+    from ai.resume.analysis import ResumeAnalysisService
+    raw = "Header\nSkills\nPython, SQL\nEducation\nB.S.\n"
+    text, sections = ResumeAnalysisService._resume_text_and_sections({"raw_text": raw, "sections": {}})
+    assert "\n" in text  # newlines preserved for section detection
+    assert "skills" in sections
+    assert "education" in sections
+
+
 def test_interview_questions_readiness_and_unimplemented_evaluation(repository):
     from ai.interview import InterviewService
     from ai.skill_gap import SkillGapService

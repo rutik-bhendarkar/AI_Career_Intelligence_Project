@@ -31,7 +31,11 @@ class ResumeAnalysisService:
     @staticmethod
     def _resume_text_and_sections(resume_input: dict[str, Any] | str) -> tuple[str, dict[str, str]]:
         if isinstance(resume_input, dict):
-            return clean_text(resume_input.get("raw_text", "")), resume_input.get("sections", {})
+            raw_text = resume_input.get("raw_text", "")
+            # Sections are detected from the original (newline-preserving) text;
+            # only the keyword-matching text is whitespace-normalized downstream.
+            sections = resume_input.get("sections") or extract_sections_from_text(raw_text)
+            return raw_text, sections
         text = clean_text(str(resume_input))
         return text, extract_sections_from_text(text)
 

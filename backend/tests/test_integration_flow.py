@@ -48,6 +48,9 @@ def test_authenticated_workspace_flow_uses_only_the_calling_users_data():
         assert different.json()["resume_id"] != resume_id
         assert len(client.get("/api/resume/history", headers=headers).json()) == 2
         assert client.post("/api/resume/analyze", headers=headers, json={"resume_id": resume_id, "target_role": "data scientist"}).status_code == 200
+        analysis_response = client.post("/api/resume/analyze", headers=headers, json={"resume_id": resume_id, "target_role": "data scientist"})
+        assert analysis_response.status_code == 200
+        assert analysis_response.json()["section_score"] > 0  # skills + projects sections detected
         interview = client.post("/api/interview/questions", headers=headers, json={"target_role": "data scientist", "skills": "python, sql"})
         assert interview.status_code == 200, interview.text
         assert interview.json()["questions"][0]["id"] > 0

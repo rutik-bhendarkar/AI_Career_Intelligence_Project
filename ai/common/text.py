@@ -19,6 +19,23 @@ def clean_text(value: Any) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def clean_text_preserve_lines(value: Any) -> str:
+    """Clean whitespace within lines but preserve newlines for section detection.
+
+    Normalises form-feeds to spaces, collapses runs of spaces/tabs inside each
+    line to a single space, strips leading/trailing whitespace from each line,
+    and removes completely empty lines — all while keeping the inter-line
+    ``\\n`` structure that :func:`extract_sections_from_text` relies on.
+    """
+    if value is None:
+        return ""
+    text = str(value).replace("\x0c", " ")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"[ \t]+", " ", text)
+    lines = [line.strip() for line in text.split("\n")]
+    return "\n".join(line for line in lines if line)
+
+
 def normalize_skill(value: Any) -> str:
     if is_missing(value):
         return ""
@@ -65,7 +82,7 @@ def parse_skill_string(value: Any, aliases: dict[str, str]) -> set[str]:
     """Notebook behavior: role-dataset skills are split on commas only."""
     if is_missing(value):
         return set()
-    return {standardize_skill(skill, aliases) for skill in str(value).split(",") if standardize_skill(skill, aliases)}
+    return {standardize_skill(skill, aliases) for skill in re.split(r"[|,;/]", str(value)) if standardize_skill(skill, aliases)}
 
 
 def parse_user_skills(value: str | Iterable[str] | None, aliases: dict[str, str]) -> set[str]:
