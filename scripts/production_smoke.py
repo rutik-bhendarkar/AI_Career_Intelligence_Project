@@ -1,6 +1,8 @@
 """Real-artifact inference checks for the production container."""
 import math
 import time
+from importlib.metadata import PackageNotFoundError, version
+import numpy as np
 from ai.common.config import AISettings
 from ai.common.data import CareerDataRepository
 from ai.career_recommendation.artifacts import CareerArtifacts
@@ -11,7 +13,25 @@ settings = AISettings.from_environment()
 artifacts = CareerArtifacts(settings)
 service = CareerRecommendationService(artifacts, CareerDataRepository(settings))
 text = "Python, SQL, Pandas, NumPy, Scikit-learn, Machine Learning, TensorFlow and Statistics"
-for label in ("cold", "warm"):
+start = time.perf_counter()
+import tensorflow as tf
+def installed(name):
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return "not installed"
+
+print("versions", {name: installed(name) for name in ("tensorflow-cpu", "tensorflow", "keras", "transformers", "torch", "sentence-transformers")}, flush=True)
+classifier = artifacts.load_classifier()
+assert classifier.input_shape[-1] == 386 and classifier.output_shape[-1] == 40
+from sentence_transformers import SentenceTransformer
+assert SentenceTransformer is not None
+embedding = artifacts.load_sentence_transformer().encode([text])
+assert embedding.shape == (1, 384) and np.isfinite(embedding).all()
+vector = service.build_user_vector(text, 0, 6)
+assert vector.shape == (1, 386) and np.isfinite(vector).all()
+print("framework and model initialization seconds", round(time.perf_counter() - start, 3), "tensorflow", tf.__version__, flush=True)
+for label in ("first_prediction_after_load", "warm"):
     start = time.perf_counter()
     result = service.predict_role_confidence(text, 0, 6, 3)
     assert len(result["all_probabilities"]) == 40
