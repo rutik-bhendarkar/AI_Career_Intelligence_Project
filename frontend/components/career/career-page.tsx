@@ -1,23 +1,53 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Badge, Button, Card, EmptyState, ErrorState, FileUpload, Input, LoadingState, ProgressBar, Textarea } from "@/components/ui";
 import { percent } from "@/lib/format";
 import { useResource } from "@/lib/use-resource";
 import { careerService } from "@/services/career-service";
-import type { CareerPredictionResult } from "@/types/career";
+import { useAuth } from "@/lib/auth-context";
+import type { CareerPredictionResult, ResumeParsed, SalaryEstimate } from "@/types/career";
 
 type CareerMode = "upload" | "manual";
 
 export function CareerPage() {
+  const router = useRouter();
+  const { refreshUser } = useAuth();
   const history = useResource(useCallback(() => careerService.careerHistory(), []));
   const [mode, setMode] = useState<CareerMode>("upload");
   const [result, setResult] = useState<CareerPredictionResult>();
   const [busy, setBusy] = useState(false);
   const [salaryBusy, setSalaryBusy] = useState(false);
-  const [salaryResult, setSalaryResult] = useState<number>();
+  const [salaryResult, setSalaryResult] = useState<SalaryEstimate>();
   const [error, setError] = useState<string>();
   const [uploaded, setUploaded] = useState<string>();
+  const [summary, setSummary] = useState("");
+  const [experience, setExperience] = useState("0");
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  const [savingRole, setSavingRole] = useState<string>();
+
+  function resumeContext(parsed: ResumeParsed): void {
+    const sections = parsed.sections ?? {};
+    const text = parsed.raw_text ?? [parsed.skills?.join(", "), sections.projects, sections.experience, sections.education].filter(Boolean).join("\n");
+    setSummary(text);
+    const match = String(parsed.experience ?? "").match(/(\d+(?:\.\d+)?)/);
+    if (match) setExperience(match[1]);
+  }
+
+  async function setTargetRole(role: string) {
+    setSavingRole(role); setError(undefined);
+    try {
+      await careerService.updateProfile({ current_role: role });
+      await refreshUser();
+      setUploaded(`Target role set to ${role}. Your previous analyses are preserved.`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to save target role."); }
+    finally { setSavingRole(undefined); }
+  }
+
+  function toggleCompare(role: string) {
+    setSelectedRoles((current) => current.includes(role) ? current.filter((item) => item !== role) : current.length < 3 ? [...current, role] : current);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -29,7 +59,7 @@ export function CareerPage() {
         text: String(values.get("summary") ?? ""),
         experience_years: Number(values.get("experience")),
         salary_lpa: Number(values.get("salary")),
-        top_n: 3,
+        top_n: 5,
       });
       setResult(response);
       void history.refresh();
@@ -44,7 +74,9 @@ export function CareerPage() {
     setError(undefined);
     try {
       const response = await careerService.uploadResume(file);
-      setUploaded(response.duplicate ? `This resume is already in your resume history.` : `Selected: ${file.name}`);
+      resumeContext(response.parsed);
+      setMode("manual");
+      setUploaded(response.duplicate ? "Resume context loaded from your saved file." : `Resume parsed. Review the prefilled career context before analysis.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Resume upload failed. Please try again.");
     }
@@ -66,7 +98,7 @@ export function CareerPage() {
         company_location: String(values.get("location")),
         company_size: String(values.get("company_size")),
       });
-      setSalaryResult(response.predicted_salary_usd);
+      setSalaryResult(response);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Salary prediction failed.");
     } finally {
@@ -142,6 +174,8 @@ export function CareerPage() {
               <Textarea
                 className="mt-1.5"
                 name="summary"
+                value={summary}
+                onChange={(event) => setSummary(event.target.value)}
                 required
                 maxLength={20000}
                 placeholder="Describe your experience, projects, tools, and skills."
@@ -158,7 +192,8 @@ export function CareerPage() {
                   min="0"
                   max="80"
                   step="0.5"
-                  defaultValue="0"
+                  value={experience}
+                  onChange={(event) => setExperience(event.target.value)}
                   required
                 />
               </label>
@@ -208,8 +243,9 @@ export function CareerPage() {
             <div className="career-results-body">
               <div className="career-recommendation">
                 <div>
-                  <p className="career-detail-label">Recommended role</p>
+                  <p className="career-detail-label">Top ML prediction</p>
                   <p className="career-top-role">{result.top_role}</p>
+                  <p className="mt-1 text-xs text-muted">Confidence estimates class probability, not job readiness or hiring likelihood.</p>
                 </div>
                 <strong>{percent(result.top_score)}</strong>
               </div>
@@ -222,9 +258,25 @@ export function CareerPage() {
                       <Badge>{prediction.category}</Badge>
                     </div>
                     <ProgressBar className="career-progress" value={prediction.confidence} label={`${percent(prediction.confidence)} match`} />
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button variant={selectedRoles.includes(prediction.role) ? "secondary" : "ghost"} className="text-xs" onClick={() => toggleCompare(prediction.role)} aria-pressed={selectedRoles.includes(prediction.role)}>
+                        {selectedRoles.includes(prediction.role) ? "Added to compare" : "Compare"}
+                      </Button>
+                      <Button className="text-xs" disabled={savingRole === prediction.role} onClick={() => void setTargetRole(prediction.role)}>
+                        {savingRole === prediction.role ? "Saving..." : "Set target role"}
+                      </Button>
+                      <Button variant="ghost" className="text-xs" onClick={() => router.push("/skills")}>Analyze gaps</Button>
+                      <Button variant="ghost" className="text-xs" onClick={() => router.push("/roadmap")}>Roadmap</Button>
+                    </div>
                   </div>
                 ))}
               </div>
+              {selectedRoles.length > 0 && (
+                <section className="mt-5 rounded-xl border border-border bg-surface-muted p-4" aria-label="Selected roles comparison">
+                  <div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold">Compare selected roles</h3><p className="text-xs text-muted">Up to three roles. Only model confidence is currently comparable.</p></div><Button variant="ghost" className="text-xs" onClick={() => setSelectedRoles([])}>Clear</Button></div>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-3">{selectedRoles.map((role) => { const row = result.predictions.find((item) => item.role === role); return <div key={role} className="rounded-lg border border-border bg-surface p-3"><p className="font-semibold text-sm">{role}</p><p className="mt-1 text-xs text-muted">ML confidence</p><p className="text-lg font-bold">{row ? percent(row.confidence) : "N/A"}</p></div>; })}</div>
+                </section>
+              )}
             </div>
           ) : (
             <div className="career-empty-state">
@@ -270,7 +322,9 @@ export function CareerPage() {
           {salaryResult != null && (
             <div className="career-salary-result" role="status">
               <span className="career-salary-label">Predicted annual salary</span>
-              <strong>${salaryResult.toLocaleString("en-US")}</strong>
+              <strong>${salaryResult.predicted_salary_usd.toLocaleString("en-US")}</strong>
+              {salaryResult.estimated_range_usd && <span className="mt-1 text-xs text-muted">Estimated range: ${salaryResult.estimated_range_usd[0].toLocaleString("en-US")} – ${salaryResult.estimated_range_usd[1].toLocaleString("en-US")}</span>}
+              <p className="mt-2 text-xs text-muted">{salaryResult.disclaimer}{salaryResult.dataset_period ? ` Dataset period: ${salaryResult.dataset_period}.` : ""}</p>
             </div>
           )}
         </Card>

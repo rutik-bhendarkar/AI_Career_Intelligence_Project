@@ -1,7 +1,7 @@
 import { ApiError, apiClient } from "./api-client";
 import { authStorage } from "@/lib/auth-storage";
 import { getApiUrl } from "@/lib/api-config";
-import type { CareerHealth, CareerPrediction, CareerPredictionResult, CourseRecommendation, CourseResult, Goal, InterviewEvaluation, InterviewPack, InterviewSession, MentorConversation, Resume, ResumeAnalysis, ResumeUploadResult, Roadmap, RoadmapResult, SkillAnalysisResult, SkillHistory } from "@/types/career";
+import type { CareerHealth, CareerPrediction, CareerPredictionResult, CourseRecommendation, CourseResult, Goal, InterviewEvaluation, InterviewPack, InterviewSession, MentorConversation, Resume, ResumeAnalysis, ResumeUploadResult, Roadmap, RoadmapResult, SalaryEstimate, SkillAnalysisResult, SkillHistory } from "@/types/career";
 import type { ProfileUpdate, UserProfile } from "@/types/auth";
 
 export const careerService = {
@@ -49,7 +49,7 @@ export const careerService = {
   interviewQuestions(payload: { target_role: string; skills?: string }) { return apiClient<InterviewPack>("/api/interview/questions", { method: "POST", body: payload, timeoutMs: 60000 }); },
   evaluateInterview(payload: { session_id: number; question_id: number; answer_text: string }) { return apiClient<InterviewEvaluation>("/api/interview/evaluate", { method: "POST", body: payload }); },
   interviewHistory() { return apiClient<InterviewSession[]>("/api/interview/history"); },
-  predictSalary(payload: { work_year: number; experience_level: string; employment_type: string; job_title: string; employee_residence: string; remote_ratio: number; company_location: string; company_size: string }) { return apiClient<{ prediction_id: number; predicted_salary_usd: number }>("/api/salary/predict", { method: "POST", body: payload }); },
+  predictSalary(payload: { work_year: number; experience_level: string; employment_type: string; job_title: string; employee_residence: string; remote_ratio: number; company_location: string; company_size: string }) { return apiClient<SalaryEstimate & { prediction_id: number }>("/api/salary/predict", { method: "POST", body: payload }); },
   careerHealth() { return apiClient<CareerHealth>("/api/career-health"); },
   careerTwin() { return apiClient<Record<string, unknown>>("/api/career-twin"); },
   createSnapshot(note?: string) { return apiClient<Record<string, unknown>>("/api/career-twin/snapshot", { method: "POST", body: { note: note || undefined } }); },

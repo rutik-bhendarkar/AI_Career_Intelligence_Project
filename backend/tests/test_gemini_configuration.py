@@ -33,25 +33,17 @@ def test_from_environment_without_gemini_api_key(monkeypatch: pytest.MonkeyPatch
 
 def test_from_environment_loads_gemini_api_key_from_dot_env_file(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    import importlib
-
     import ai.common.config as config_module
 
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    env_file = Path(".env")
-    try:
-        env_file.write_text("GEMINI_API_KEY=file-only-gemini-key\n", encoding="utf-8")
-        importlib.reload(config_module)
-        assert (
-            config_module.AISettings.from_environment().gemini_api_key
-            == "file-only-gemini-key"
-        )
-    finally:
-        if env_file.exists():
-            env_file.unlink()
-        importlib.reload(config_module)
+    env_file = tmp_path / ".env"
+    env_file.write_text("GEMINI_API_KEY=file-only-gemini-key\n", encoding="utf-8")
+    monkeypatch.setattr(config_module, "_load_dotenv_paths", (env_file,))
+    config_module._load_local_environment()
 
+    assert config_module.AISettings.from_environment().gemini_api_key == "file-only-gemini-key"
 
 def _settings_with_key() -> AISettings:
     return AISettings(

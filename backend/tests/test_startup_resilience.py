@@ -71,7 +71,7 @@ def test_lifespan_and_health_survive_unreachable_database(monkeypatch):
     with TestClient(main_module.create_app()) as client:
         health = client.get("/api/health")
         assert health.status_code == 200
-        assert health.json() == {"status": "ok", "database": "unavailable"}
+        assert health.json() == {"status": "ok", "database": "unavailable", "ml_models": "ready"}
 
 
 def test_db_dependent_endpoint_returns_503_when_database_down(monkeypatch):
@@ -96,7 +96,7 @@ def test_health_reports_connected_when_database_is_reachable():
     with TestClient(main_module.create_app()) as client:
         health = client.get("/api/health")
         assert health.status_code == 200
-        assert health.json() == {"status": "ok", "database": "connected"}
+        assert health.json() == {"status": "ok", "database": "connected", "ml_models": "ready"}
 
 
 def test_background_retry_loop_stops_when_database_comes_back(monkeypatch):

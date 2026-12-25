@@ -21,7 +21,7 @@ def test_health_auth_and_user_owned_goal_workflow():
     with TestClient(create_app()) as client:
         health = client.get("/api/health")
         assert health.status_code == 200
-        assert health.json() == {"status": "ok", "database": "connected"}
+        assert health.json() == {"status": "ok", "database": "connected", "ml_models": "ready"}
 
         register = client.post("/api/auth/register", json={"email": "ada@example.com", "password": "secure-password", "full_name": "Ada Lovelace"})
         assert register.status_code == 201

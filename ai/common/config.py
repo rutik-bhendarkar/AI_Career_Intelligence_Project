@@ -23,6 +23,10 @@ for _dotenv_file in _load_dotenv_paths:
     load_dotenv(_dotenv_file)
 
 
+def _load_local_environment() -> None:
+    for dotenv_file in _load_dotenv_paths:
+        load_dotenv(dotenv_file)
+
 def _project_root() -> Path:
     configured = os.getenv("AI_CAREER_PROJECT_ROOT")
     if configured and configured.strip():
@@ -65,6 +69,7 @@ class AISettings:
 
     @classmethod
     def from_environment(cls) -> "AISettings":
+        _load_local_environment()
         root = _project_root()
         return cls(
             project_root=root,

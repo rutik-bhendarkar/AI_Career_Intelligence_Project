@@ -23,6 +23,7 @@ from backend.app.schemas.api import (
 )
 from backend.app.schemas.user import ProfileUpdate, UserCreate
 from backend.app.services.application import CareerApplicationService
+from backend.app.services.ai_factory import check_ai_readiness
 from backend.app.services.auth import AuthService
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,11 @@ def health() -> dict[str, str]:
     probe; the endpoint itself never depends on the database being initialized
     or reachable, so Railway can always see the application.
     """
-    return {"status": "ok", "database": "connected" if check_db_connected() else "unavailable"}
+    return {
+        "status": "ok",
+        "database": "connected" if check_db_connected() else "unavailable",
+        "ml_models": "ready" if check_ai_readiness() else "unavailable",
+    }
 
 
 @router.post("/auth/register", status_code=status.HTTP_201_CREATED, tags=["auth"])

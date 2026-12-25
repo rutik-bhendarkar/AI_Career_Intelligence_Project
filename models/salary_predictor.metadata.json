@@ -1,0 +1,37 @@
+{
+  "model_version": "salary-historical-v1",
+  "selected_model": "xgboost",
+  "metrics": {
+    "mae_usd": 28460.6,
+    "rmse_usd": 50157.14,
+    "r2": 0.4763
+  },
+  "candidate_metrics": {
+    "ridge": {
+      "mae_usd": 30469.14,
+      "rmse_usd": 50335.69,
+      "r2": 0.4726
+    },
+    "random_forest": {
+      "mae_usd": 31145.23,
+      "rmse_usd": 51643.16,
+      "r2": 0.4448
+    },
+    "gradient_boosting": {
+      "mae_usd": 29392.64,
+      "rmse_usd": 50578.76,
+      "r2": 0.4675
+    },
+    "xgboost": {
+      "mae_usd": 28460.6,
+      "rmse_usd": 50157.14,
+      "r2": 0.4763
+    }
+  },
+  "target": "salary_in_usd",
+  "target_units": "USD",
+  "source": "salary_clean.csv",
+  "dataset_period": "2020-2022",
+  "trained_at": "2026-12-23T08:42:38.563496+00:00",
+  "rows": 565
+}

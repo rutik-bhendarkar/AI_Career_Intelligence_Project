@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -145,6 +147,27 @@ def create_app() -> FastAPI:
         allow_headers=list(ALLOWED_HEADERS),
         expose_headers=["Content-Type"],
     )
+
+    @app.middleware("http")
+    async def request_observability(request, call_next):
+        """Attach a correlation ID and emit one safe timing record per request."""
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            # The exception handler creates the response; retain the correlation
+            # ID in logs even when an unexpected failure interrupts the route.
+            logger.exception("request_failed request_id=%s method=%s path=%s", request_id, request.method, request.url.path)
+            raise
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Response-Time-Ms"] = f"{elapsed_ms:.1f}"
+        logger.info(
+            "request_complete request_id=%s method=%s path=%s status=%s duration_ms=%.1f",
+            request_id, request.method, request.url.path, response.status_code, elapsed_ms,
+        )
+        return response
     app.add_exception_handler(APIError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(Exception, unhandled_error_handler)

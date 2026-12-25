@@ -1,6 +1,7 @@
 export interface Timestamped { id: number; created_at?: string; updated_at?: string; }
 export interface CareerPrediction extends Timestamped { predicted_role: string; confidence_score: number | null; generated_at: string; prediction_data: CareerPredictionResult | null; }
 export interface CareerPredictionResult { prediction_id?: number; top_role: string; top_score: number; entropy?: number; predictions: Array<{ role: string; confidence: number; category: string }>; }
+export interface SalaryEstimate { predicted_salary_usd: number; estimated_range_usd: [number, number] | null; salary_band: string; currency: "USD"; dataset_period: string | null; model_version: string | null; disclaimer: string; }
 export interface SkillHistory extends Timestamped { skill_name: string; proficiency_level: string | null; proficiency_score: number | null; source: string; recorded_at: string; }
 export interface SkillAnalysisResult { target_role: string; user_skills: string[]; required_skills: string[]; matched_skills: string[]; missing_skills: string[]; readiness_score: number; priority_missing_skills: Array<{ missing_skill: string; importance_weight: number }>; role_requirements: Array<{ skill: string; weight: number }>; }
 export interface CourseRecommendation extends Timestamped { id: number; course_name: string; provider: string | null; target_skill: string | null; relevance_score: number | null; status: string; recommended_at: string; }

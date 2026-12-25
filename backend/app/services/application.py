@@ -97,7 +97,7 @@ class CareerApplicationService:
 
     def predict_salary(self, user: User, payload: SalaryPredictRequest) -> dict[str, Any]:
         result = self._call_ai(lambda: self._ai("salary").predict_salary(**payload.model_dump()))
-        prediction = SalaryPrediction(user=user, target_role=payload.job_title, location=payload.company_location, predicted_median=result["predicted_salary_usd"], confidence_score=None, model_version="recovered-xgboost", generated_at=_now())
+        prediction = SalaryPrediction(user=user, target_role=payload.job_title, location=payload.company_location, predicted_median=result["predicted_salary_usd"], confidence_score=None, model_version=str(result.get("model_version") or "salary-historical-v1"), generated_at=_now())
         self.db.add(prediction)
         self.db.flush()
         return {"prediction_id": prediction.id, **result}

@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from ai.common.data import CareerDataRepository
+from ai.common.errors import InvalidInputError
 from ai.common.gemini import GeminiClient
 from ai.common.text import clean_text, extract_sections_from_text, normalize_skill, parse_user_skills
 from ai.skill_gap.service import SkillGapService
@@ -131,16 +132,53 @@ class InterviewService:
         if gap_score < 70: suggestions.append("Close the key skill gaps before interviews.")
         return {"target_role": role, "final_interview_readiness_score": final, "level": level, "technical_score": technical, "project_score": project["project_readiness_score"], "certification_score": certification["certification_readiness_score"], "dsa_score": dsa["dsa_score"], "communication_score": communication["communication_score"], "experience_score": experience["experience_score"], "skill_gap_score": gap_score, "matched_skills": matched, "missing_skills": missing, "matched_keywords": matched_keywords, "missing_keywords": missing_keywords, "project_notes": project["project_notes"], "certification_notes": certification["certification_notes"], "dsa_hits": dsa["dsa_hits"], "bullet_count": communication["bullet_count"], "text_length": communication["text_length"], "suggestions": suggestions}
 
-    def evaluate_answer(self, answer: str = "", question: Any = None) -> dict[str, Any]:
-        """Evaluate an interview answer.
+    @staticmethod
+    def evaluate_answer(answer: str = "", question: Any = None) -> dict[str, Any]:
+        """Return an explainable, deterministic rubric score for one answer.
 
-        Intentionally not implemented: the recovered Colab source did not
-        include answer evaluation, and the feature is deliberately not offered.
-        Raising NotImplementedError lets the API layer respond with a structured
-        501 feature_not_available (see CareerApplicationService._call_ai) while
-        keeping the call surface backward compatible with existing callers.
+        This deliberately does not claim factual verification or use an LLM as
+        a grading authority. The score measures coverage of the stored question
+        and its reference hint, clarity, and evidence in the candidate's own
+        answer. Gemini is not called for this safety-critical baseline, so a
+        provider outage can never manufacture an evaluation result.
         """
-        raise NotImplementedError("Interview answer evaluation is not implemented.")
+        cleaned = clean_text(answer)
+        if not cleaned:
+            raise InvalidInputError("answer_text must not be empty.")
+        lowered = cleaned.lower()
+        injection_markers = ("ignore previous", "ignore all", "system prompt", "developer message", "you are chatgpt", "<system>")
+        if any(marker in lowered for marker in injection_markers):
+            raise InvalidInputError("Answer contains prompt-injection instructions and cannot be evaluated.")
+        question_text = clean_text(getattr(question, "question_text", ""))
+        reference = clean_text(getattr(question, "reference_answer", ""))
+        expected = getattr(question, "expected_skills", None) or []
+        tokens = lambda value: {token for token in re.findall(r"[a-z][a-z0-9+#.]{1,}", value.lower()) if token not in {"with", "that", "this", "from", "into", "your", "have", "will", "would", "what", "when", "where", "which", "about", "using"}}
+        answer_tokens = tokens(cleaned)
+        reference_tokens = tokens(reference) | tokens(question_text)
+        expected_tokens = set().union(*(tokens(str(skill)) for skill in expected)) if expected else set()
+        relevance_hits = answer_tokens & reference_tokens
+        technical_hits = answer_tokens & expected_tokens
+        # A reference hint is deliberately broad, so coverage is capped rather
+        # than treated as proof of correctness.
+        relevance = min(30.0, round(30 * len(relevance_hits) / max(4, min(12, len(reference_tokens))), 2))
+        technical = min(30.0, round(30 * len(technical_hits) / max(1, min(4, len(expected_tokens))), 2)) if expected_tokens else min(30.0, relevance)
+        sentences = [item for item in re.split(r"[.!?]+", cleaned) if item.strip()]
+        explanation_markers = ("because", "for example", "for instance", "therefore", "trade-off", "first", "then", "finally", "result")
+        explanation = min(20.0, 6.0 * min(len(sentences), 2) + 4.0 * sum(marker in lowered for marker in explanation_markers))
+        completeness = min(20.0, 20.0 if len(cleaned) >= 280 else len(cleaned) / 14.0)
+        score = round(min(100.0, relevance + technical + explanation + completeness), 2)
+        strengths = []
+        if relevance_hits: strengths.append("Addresses question concepts: " + ", ".join(sorted(relevance_hits)[:5]))
+        if technical_hits: strengths.append("Uses expected technical terms: " + ", ".join(sorted(technical_hits)[:5]))
+        if len(sentences) >= 2: strengths.append("Provides a multi-step explanation.")
+        improvements = []
+        if relevance < 20: improvements.append("Directly address the key concepts in the question before adding background.")
+        if expected_tokens and technical < 20: improvements.append("Explain the relevant technical concepts and their trade-offs in your own words.")
+        if explanation < 12: improvements.append("Add a concrete example and explain why your approach works.")
+        if completeness < 15: improvements.append("Use a concise structure: approach, reasoning, example, and outcome.")
+        feedback = "Estimated rubric score based on answer coverage and clarity; it is not a verified assessment of real-world competence."
+        category_scores = {"relevance": round(relevance, 2), "technical_coverage": round(technical, 2), "explanation_quality": round(explanation, 2), "completeness": round(completeness, 2)}
+        return {"score": score, "category_scores": category_scores, "strengths": strengths or ["The answer was submitted for rubric-based review."], "improvements": improvements or ["Continue practising concise, evidence-based explanations."], "feedback": feedback, "suggested_model_answer": reference or "No stored reference answer is available; review the question and explain your approach with an example.", "follow_up_questions": [f"Can you give a concrete example related to: {question_text}" if question_text else "Can you give a concrete example?"], "evaluation_method": "deterministic_rubric"}
 
     @staticmethod
     def _project_readiness(sections: dict[str, str]) -> dict[str, Any]:

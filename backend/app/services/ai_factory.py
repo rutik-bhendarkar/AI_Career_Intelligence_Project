@@ -22,6 +22,17 @@ from ai.skill_gap import SkillGapService
 logger = logging.getLogger(__name__)
 
 
+def check_ai_readiness() -> bool:
+    """Return whether the preserved career pipeline artifacts are present.
+
+    This is deliberately filesystem-only: health probes must not import
+    TensorFlow, load Sentence-BERT, or trigger a model download.
+    """
+    settings = AISettings.from_environment()
+    required = ("career_model.keras", "label_encoder.pkl", "scaler.pkl", "sbert_model.txt")
+    return all((settings.model_dir / filename).is_file() for filename in required)
+
+
 @lru_cache
 def ai_services() -> dict[str, object]:
     settings = AISettings.from_environment()
