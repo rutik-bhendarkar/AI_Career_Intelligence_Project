@@ -71,7 +71,9 @@ def test_resume_text_and_sections_returns_raw_uncleaned():
     assert "education" in sections
 
 
-def test_interview_questions_readiness_and_unimplemented_evaluation(repository):
+def test_interview_questions_readiness_and_evaluation(repository):
+    from types import SimpleNamespace
+    from ai.common.errors import InvalidInputError
     from ai.interview import InterviewService
     from ai.skill_gap import SkillGapService
     service = InterviewService(repository, SkillGapService(repository))
@@ -79,5 +81,10 @@ def test_interview_questions_readiness_and_unimplemented_evaluation(repository):
     assert len(pack["questions"]) == 25
     report = service.interview_readiness_score("Python SQL", "Data Scientist", "Python, SQL")
     assert report["level"] in {"Excellent", "Strong", "Moderate", "Needs Improvement", "Weak"}
-    with pytest.raises(NotImplementedError):
-        service.evaluate_answer("answer")
+    question = SimpleNamespace(question_text="Explain SQL joins", reference_answer="Explain joins and filtering", expected_skills=["SQL"])
+    result = service.evaluate_answer("SQL joins combine tables. For example, an inner join returns matching rows.", question)
+    assert result["evaluation_method"] == "deterministic_rubric"
+    assert 0 <= result["score"] <= 100
+    assert result["feedback"] and result["improvements"]
+    with pytest.raises(InvalidInputError):
+        service.evaluate_answer(" ", question)

@@ -47,7 +47,7 @@ class CareerArtifacts:
                         raise DependencyUnavailableError("tensorflow is required to load career_model.keras.") from exc
                     path = self.settings.require_file(self.settings.model_dir, "career_model.keras")
                     try:
-                        self._classifier = keras.models.load_model(path)
+                        self._classifier = keras.models.load_model(path, compile=False)
                     except Exception as exc:
                         raise ArtifactLoadError(f"Could not load Keras career model: {path}") from exc
         return self._classifier
@@ -97,7 +97,7 @@ class CareerArtifacts:
                     except ImportError as exc:
                         raise DependencyUnavailableError("sentence-transformers is required for SBERT inference.") from exc
                     try:
-                        self._sbert = SentenceTransformer(self.sbert_identifier)
+                        self._sbert = SentenceTransformer(self.sbert_identifier, device="cpu")
                     except Exception as exc:
                         raise ArtifactLoadError(f"Could not load Sentence-BERT model '{self.sbert_identifier}'.") from exc
         return self._sbert

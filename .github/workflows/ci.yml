@@ -1,0 +1,49 @@
+name: Verification
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [railway-deployment-fix]
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t career-api:ci .
+      - name: Validate installed dependencies and CPU runtime
+        run: |
+          docker run --rm --entrypoint python career-api:ci -m pip check
+          docker run --rm --entrypoint python career-api:ci -c "import importlib.metadata as m; import torch; assert torch.version.cuda is None; bad=[d.metadata['Name'] for d in m.distributions() if d.metadata['Name'].lower().startswith(('nvidia-', 'triton'))]; assert not bad, bad; print('CPU dependency check passed')"
+      - name: Run backend and AI regression tests
+        run: |
+          docker run --rm --user root -v "$PWD:/src" -w /src --entrypoint sh career-api:ci -c 'pip install pytest httpx && DATABASE_URL=sqlite+pysqlite:///:memory: JWT_SECRET_KEY=ci-only-secret-key-longer-than-thirty-two-characters python -m pytest backend/tests tests/ai -q --basetemp=/tmp/career-pytest'
+      - name: Start and probe API
+        run: |
+          docker run -d --name career-ci -p 18000:8000 -e PORT=8000 -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JWT_SECRET_KEY=ci-only-secret-key-longer-than-thirty-two-characters career-api:ci
+          for i in $(seq 1 90); do if curl -fsS http://127.0.0.1:18000/api/health; then exit 0; fi; sleep 2; done
+          docker logs career-ci
+          exit 1
+      - name: Real career and salary inference
+        run: docker run --rm -v "$PWD/scripts/production_smoke.py:/tmp/production_smoke.py:ro" -e PYTHONPATH=/app --entrypoint python career-api:ci /tmp/production_smoke.py
+      - if: always()
+        run: docker logs career-ci || true
