@@ -39,7 +39,7 @@ jobs:
           docker run --rm --user root -v "$PWD:/src" -w /src --entrypoint sh career-api:ci -c 'pip install pytest httpx && DATABASE_URL=sqlite+pysqlite:///:memory: JWT_SECRET_KEY=ci-only-secret-key-longer-than-thirty-two-characters python -m pytest backend/tests tests/ai -q --basetemp=/tmp/career-pytest'
       - name: Start and probe API
         run: |
-          docker run -d --name career-ci -p 18000:8000 -e PORT=8000 -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JWT_SECRET_KEY=ci-only-secret-key-longer-than-thirty-two-characters career-api:ci
+          docker run -d --name career-ci -p 18000:8123 -e PORT=8123 -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JWT_SECRET_KEY=ci-only-secret-key-longer-than-thirty-two-characters career-api:ci
           for i in $(seq 1 90); do if curl -fsS http://127.0.0.1:18000/api/health; then exit 0; fi; sleep 2; done
           docker logs career-ci
           exit 1
