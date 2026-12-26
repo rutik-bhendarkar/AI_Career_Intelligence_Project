@@ -35,6 +35,7 @@ export const careerService = {
       request.onload = () => {
         const data: unknown = (() => { try { return JSON.parse(request.responseText); } catch { return undefined; } })();
         if (request.status < 200 || request.status >= 300) {
+          if (request.status === 401) authStorage.expire(token);
           const body = data as { error?: { code?: string; message?: string } } | undefined;
           reject(new ApiError(request.status, body?.error?.code ?? "upload_failed", body?.error?.message ?? "Resume upload failed.")); return;
         }

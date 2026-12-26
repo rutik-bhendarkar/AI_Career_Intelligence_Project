@@ -140,3 +140,23 @@ test("invalid login response is rejected before storing a session", () => {
   assert.throws(() => assertValidAuthResponse({ user: { id: 1 } }), /invalid/);
   assert.throws(() => assertValidAuthResponse({ access_token: "", user: { id: 1 } }), /invalid/);
 });
+
+test("expired authenticated sessions clear once without clearing a newer login", async () => {
+  installBrowser();
+  const events = [];
+  window.dispatchEvent = (event) => events.push(event.type);
+  authStorage.setToken("expired");
+  mock.method(globalThis, "fetch", async () => jsonResponse({ error: { code: "invalid_token" } }, { status: 401 }));
+  try {
+    await assert.rejects(apiClient("/api/auth/me"), (error) => error.status === 401);
+    assert.equal(authStorage.getToken(), null);
+    assert.deepEqual(events, ["auth:session-expired"]);
+    authStorage.setToken("new-session");
+    authStorage.expire("expired");
+    assert.equal(authStorage.getToken(), "new-session");
+    assert.equal(events.length, 1);
+  } finally {
+    mock.restoreAll();
+    delete globalThis.window;
+  }
+});
