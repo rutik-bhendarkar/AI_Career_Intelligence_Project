@@ -17,6 +17,25 @@ from backend.app.main import create_app
 VERCEL_ORIGIN = "https://ai-career-intelligence-rosy.vercel.app"
 
 
+def test_cors_on_application_errors() -> None:
+    app = create_app()
+
+    @app.get("/test-unhandled-error")
+    def fail():
+        raise RuntimeError("test failure")
+
+    with TestClient(app, raise_server_exceptions=False) as test_client:
+        responses = [
+            test_client.get("/api/auth/me", headers={"Origin": VERCEL_ORIGIN}),
+            test_client.post("/api/auth/login", headers={"Origin": VERCEL_ORIGIN}, json={}),
+            test_client.get("/test-unhandled-error", headers={"Origin": VERCEL_ORIGIN}),
+        ]
+        assert [response.status_code for response in responses] == [401, 422, 500]
+        assert all(response.headers.get("access-control-allow-origin") == VERCEL_ORIGIN for response in responses)
+        forbidden = test_client.get("/test-unhandled-error", headers={"Origin": "https://untrusted.example"})
+        assert "access-control-allow-origin" not in forbidden.headers
+
+
 @pytest.fixture()
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv(

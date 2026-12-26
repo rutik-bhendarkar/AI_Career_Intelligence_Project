@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ApiError } from "../services/api-client";
 import { authService } from "../services/auth-service";
 import { authStorage } from "./auth-storage";
 import { assertValidAuthResponse, loginErrorMessage, normalizeLoginPayload } from "./auth-helpers";
@@ -39,15 +38,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       return null;
     }
-    try {
-      const currentUser = await authService.currentUser();
-      setUser(currentUser);
-      return currentUser;
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) void logout();
-      throw error;
-    }
-  }, [logout]);
+    const currentUser = await authService.currentUser();
+    setUser(currentUser);
+    return currentUser;
+  }, []);
+
+  useEffect(() => {
+    const expire = () => setUser(null);
+    window.addEventListener("auth:session-expired", expire);
+    return () => window.removeEventListener("auth:session-expired", expire);
+  }, []);
 
   useEffect(() => {
     refreshUser().catch(() => undefined).finally(() => setIsLoading(false));

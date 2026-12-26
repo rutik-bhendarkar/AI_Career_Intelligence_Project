@@ -20,4 +20,11 @@ export const authStorage = {
   clear(): void {
     if (canUseStorage()) { window.localStorage.removeItem(ACCESS_TOKEN_KEY); window.sessionStorage.removeItem(ACCESS_TOKEN_KEY); }
   },
+
+  expire(token: string | null): void {
+    if (token && canUseStorage() && this.getToken() === token) {
+      this.clear();
+      window.dispatchEvent(new Event("auth:session-expired"));
+    }
+  },
 };

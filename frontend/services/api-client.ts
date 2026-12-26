@@ -37,12 +37,12 @@ function isNativeBody(value: unknown): value is BodyInit {
 export async function apiClient<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, headers, authenticated = true, retry = options.method === undefined || options.method === "GET", timeoutMs = 15000, ...init } = options;
   const requestHeaders = new Headers(headers);
+  const sessionToken = authenticated ? authStorage.getToken() : null;
   requestHeaders.set("Accept", "application/json");
 
   if (body !== undefined && !isNativeBody(body)) requestHeaders.set("Content-Type", "application/json");
   if (authenticated) {
-    const token = authStorage.getToken();
-    if (token) requestHeaders.set("Authorization", `Bearer ${token}`);
+    if (sessionToken) requestHeaders.set("Authorization", `Bearer ${sessionToken}`);
   }
 
   const url = buildApiUrl(path);
@@ -80,6 +80,7 @@ export async function apiClient<T>(path: string, options: RequestOptions = {}): 
 
   const data: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
+    if (response.status === 401 && authenticated) authStorage.expire(sessionToken);
     const error = data as Partial<ApiErrorBody> | undefined;
     throw new ApiError(response.status, error?.error?.code ?? "request_failed", error?.error?.message ?? "The request failed.");
   }

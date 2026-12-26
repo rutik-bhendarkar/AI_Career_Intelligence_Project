@@ -139,15 +139,6 @@ def create_app() -> FastAPI:
     # the Authorization header is exposed consistently; with explicit origins
     # (never "*") this remains safe.
     app = FastAPI(title="AI Career Intelligence API", version="1.0.0", description="User-scoped career intelligence, planning, and coaching API.", lifespan=lifespan)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=list(settings.cors_origins),
-        allow_credentials=True,
-        allow_methods=list(ALLOWED_METHODS),
-        allow_headers=list(ALLOWED_HEADERS),
-        expose_headers=["Content-Type"],
-    )
-
     @app.middleware("http")
     async def request_observability(request, call_next):
         """Attach a correlation ID and emit one safe timing record per request."""
@@ -155,11 +146,11 @@ def create_app() -> FastAPI:
         started = time.perf_counter()
         try:
             response = await call_next(request)
-        except Exception:
+        except Exception as exc:
             # The exception handler creates the response; retain the correlation
             # ID in logs even when an unexpected failure interrupts the route.
             logger.exception("request_failed request_id=%s method=%s path=%s", request_id, request.method, request.url.path)
-            raise
+            response = await unhandled_error_handler(request, exc)
         elapsed_ms = (time.perf_counter() - started) * 1000
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Response-Time-Ms"] = f"{elapsed_ms:.1f}"
@@ -168,6 +159,15 @@ def create_app() -> FastAPI:
             request_id, request.method, request.url.path, response.status_code, elapsed_ms,
         )
         return response
+    # CORS wraps the error-producing middleware, including unexpected 500s.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_credentials=True,
+        allow_methods=list(ALLOWED_METHODS),
+        allow_headers=list(ALLOWED_HEADERS),
+        expose_headers=["Content-Type"],
+    )
     app.add_exception_handler(APIError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(Exception, unhandled_error_handler)

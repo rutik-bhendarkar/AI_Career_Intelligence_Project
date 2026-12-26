@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import threading
+import logging
+import time
 from typing import Any
 
 from ai.common.config import AISettings
 from ai.common.errors import ArtifactLoadError, DependencyUnavailableError
+
+logger = logging.getLogger(__name__)
 
 
 class CareerArtifacts:
@@ -42,12 +46,16 @@ class CareerArtifacts:
             with self._lock:
                 if self._classifier is None:
                     try:
+                        started = time.perf_counter()
                         from tensorflow import keras
+                        logger.info("career_stage stage=tensorflow_import duration_ms=%.1f", (time.perf_counter() - started) * 1000)
                     except ImportError as exc:
                         raise DependencyUnavailableError("tensorflow is required to load career_model.keras.") from exc
                     path = self.settings.require_file(self.settings.model_dir, "career_model.keras")
                     try:
+                        started = time.perf_counter()
                         self._classifier = keras.models.load_model(path, compile=False)
+                        logger.info("career_stage stage=keras_load duration_ms=%.1f", (time.perf_counter() - started) * 1000)
                     except Exception as exc:
                         raise ArtifactLoadError(f"Could not load Keras career model: {path}") from exc
         return self._classifier
@@ -93,11 +101,15 @@ class CareerArtifacts:
             with self._lock:
                 if self._sbert is None:
                     try:
+                        started = time.perf_counter()
                         from sentence_transformers import SentenceTransformer
+                        logger.info("career_stage stage=sentence_transformers_import duration_ms=%.1f", (time.perf_counter() - started) * 1000)
                     except ImportError as exc:
                         raise DependencyUnavailableError("sentence-transformers is required for SBERT inference.") from exc
                     try:
+                        started = time.perf_counter()
                         self._sbert = SentenceTransformer(self.sbert_identifier, device="cpu")
+                        logger.info("career_stage stage=sentence_transformer_init duration_ms=%.1f", (time.perf_counter() - started) * 1000)
                     except Exception as exc:
                         raise ArtifactLoadError(f"Could not load Sentence-BERT model '{self.sbert_identifier}'.") from exc
         return self._sbert

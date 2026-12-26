@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from typing import Any
+import logging
+import time
 
 from ai.common.data import CareerDataRepository
 from ai.common.errors import InvalidInputError
 from ai.common.text import normalize_skill
 
 from .artifacts import CareerArtifacts
+
+logger = logging.getLogger(__name__)
 
 
 class CareerRecommendationService:
@@ -52,8 +56,14 @@ class CareerRecommendationService:
         except (TypeError, ValueError) as exc:
             raise InvalidInputError("experience_years and salary_lpa must be numeric.") from exc
         import numpy as np
-        text_embedding = self._artifacts.load_sentence_transformer().encode([text])[0]
-        numeric_features_scaled = self._artifacts.load_scaler().transform(np.array([[experience, salary]]))[0]
+        encoder = self._artifacts.load_sentence_transformer()
+        started = time.perf_counter()
+        text_embedding = encoder.encode([text])[0]
+        logger.info("career_stage stage=embedding duration_ms=%.1f", (time.perf_counter() - started) * 1000)
+        scaler = self._artifacts.load_scaler()
+        started = time.perf_counter()
+        numeric_features_scaled = scaler.transform(np.array([[experience, salary]]))[0]
+        logger.info("career_stage stage=scaling duration_ms=%.1f", (time.perf_counter() - started) * 1000)
         user_vector = np.hstack([text_embedding, numeric_features_scaled]).reshape(1, -1)
         if user_vector.shape[1] != 386:
             raise InvalidInputError(f"Recovered career model expects 386 features; preprocessing produced {user_vector.shape[1]}.")
@@ -63,9 +73,11 @@ class CareerRecommendationService:
         if not isinstance(top_n, int) or top_n < 1:
             raise InvalidInputError("top_n must be a positive integer.")
         import numpy as np
-        probabilities = self._artifacts.load_classifier().predict(
-            self.build_user_vector(text, experience_years, salary_lpa), verbose=0
-        )[0]
+        classifier = self._artifacts.load_classifier()
+        vector = self.build_user_vector(text, experience_years, salary_lpa)
+        started = time.perf_counter()
+        probabilities = classifier.predict(vector, verbose=0)[0]
+        logger.info("career_stage stage=prediction duration_ms=%.1f", (time.perf_counter() - started) * 1000)
         probabilities = self.normalize_probabilities(probabilities)
         encoder = self._artifacts.load_encoder()
         top_indices = np.argsort(probabilities)[-top_n:][::-1]
