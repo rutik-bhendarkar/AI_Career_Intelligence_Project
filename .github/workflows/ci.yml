@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [railway-deployment-fix]
+    branches: [main, railway-deployment-fix]
 jobs:
   frontend:
     runs-on: ubuntu-latest
@@ -33,7 +33,7 @@ jobs:
       - name: Validate installed dependencies and CPU runtime
         run: |
           docker run --rm --entrypoint python career-api:ci -m pip check
-          docker run --rm --entrypoint python career-api:ci -c "import importlib.metadata as m; import torch; assert torch.version.cuda is None; bad=[d.metadata['Name'] for d in m.distributions() if d.metadata['Name'].lower().startswith(('nvidia-', 'triton'))]; assert not bad, bad; print('CPU dependency check passed')"
+          docker run --rm --entrypoint python career-api:ci -c "import importlib.metadata as m; bad=[d.metadata['Name'] for d in m.distributions() if d.metadata['Name'].lower().replace('_','-').startswith(('nvidia-', 'triton', 'tensorflow', 'keras', 'torch', 'sentence-transformers'))]; assert not bad, bad; print('ONNX CPU dependency check passed')"
       - name: Run backend and AI regression tests
         run: |
           docker run --rm --user root -v "$PWD:/src" -w /src --entrypoint sh career-api:ci -c 'pip install pytest httpx && DATABASE_URL=sqlite+pysqlite:///:memory: JWT_SECRET_KEY=ci-only-secret-key-longer-than-thirty-two-characters python -m pytest backend/tests tests/ai -q --basetemp=/tmp/career-pytest'
@@ -54,5 +54,28 @@ jobs:
         run: |
           python scripts/api_inference_smoke.py
           docker stats career-ci --no-stream
+      - name: Verify 512 MiB and 1 GiB container limits
+        run: |
+          docker rm -f career-ci
+          failed=0
+          for limit in 512 1024; do
+            docker run -d --name career-ci --memory "${limit}m" --memory-swap "${limit}m" -p 18000:8123 -e PORT=8123 -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JWT_SECRET_KEY=ci-only-secret-key-longer-than-thirty-two-characters career-api:ci
+            ready=0
+            for i in $(seq 1 120); do if curl -fsS http://127.0.0.1:18000/api/models/readiness; then ready=1; break; fi; sleep 5; done
+            if [ "$ready" != 1 ]; then
+              docker logs career-ci
+              failed=1
+            elif python scripts/api_inference_smoke.py; then
+              docker stats career-ci --no-stream
+              peak=$(docker exec career-ci cat /sys/fs/cgroup/memory.peak)
+              echo "Limit ${limit} MiB, cgroup peak $peak bytes"
+              if [ "$peak" -gt "$((limit * 1024 * 1024 * 80 / 100))" ]; then echo 'Less than 20% memory headroom'; failed=1; fi
+            else
+              docker logs career-ci
+              failed=1
+            fi
+            docker rm -f career-ci
+          done
+          exit "$failed"
       - if: always()
         run: docker logs career-ci || true

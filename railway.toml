@@ -1,4 +1,5 @@
 [build]
+# The Dockerfile exports the preserved models and runs ONNX parity checks.
 builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"
 

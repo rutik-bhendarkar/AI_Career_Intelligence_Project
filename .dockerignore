@@ -21,4 +21,11 @@ scripts
 !scripts/
 scripts/*
 !scripts/prefetch_sbert.py
+!scripts/export_onnx.py
+!tests/
+tests/*
+!tests/ai/
+tests/ai/*
+!tests/ai/test_onnx_parity.py
+.onnx-verify
 *.ipynb

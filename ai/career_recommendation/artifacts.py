@@ -70,6 +70,11 @@ class CareerArtifacts:
         if self._classifier is None:
             with self._lock:
                 if self._classifier is None:
+                    if os.getenv('CAREER_ONNX_DIR'):
+                        from .onnx_runtime import OnnxClassifier
+                        with stage('onnx_classifier_load'):
+                            self._classifier = OnnxClassifier(os.environ['CAREER_ONNX_DIR'])
+                        return self._classifier
                     try:
                         with stage('tensorflow_import'):
                             from tensorflow import keras
@@ -123,6 +128,11 @@ class CareerArtifacts:
         if self._sbert is None:
             with self._lock:
                 if self._sbert is None:
+                    if os.getenv('CAREER_ONNX_DIR'):
+                        from .onnx_runtime import OnnxSentenceTransformer
+                        with stage('onnx_encoder_load'):
+                            self._sbert = OnnxSentenceTransformer(os.environ['CAREER_ONNX_DIR'], os.environ['SBERT_MODEL_PATH'])
+                        return self._sbert
                     try:
                         for module in ('torch', 'transformers', 'sentence_transformers'):
                             with stage(module + '_import'):
