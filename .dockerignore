@@ -18,4 +18,7 @@ reports
 notebooks
 tests
 scripts
+!scripts/
+scripts/*
+!scripts/prefetch_sbert.py
 *.ipynb

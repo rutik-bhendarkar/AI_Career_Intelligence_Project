@@ -70,6 +70,9 @@ class CareerApplicationService:
 
     def predict_career(self, user: User, payload: CareerPredictRequest) -> dict[str, Any]:
         result = self._call_ai(lambda: self._ai("career").predict_role_confidence(payload.text, payload.experience_years, payload.salary_lpa, payload.top_n))
+        return self.save_career_prediction(user, payload, result)
+
+    def save_career_prediction(self, user: User, payload: CareerPredictRequest, result: dict[str, Any]) -> dict[str, Any]:
         prediction = CareerPrediction(
             user=user, predicted_role=result["top_role"], confidence_score=result["top_score"] / 100,
             model_version="recovered-career-dnn", input_data=payload.model_dump(), prediction_data=result, generated_at=_now(),

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from typing import Annotated, Any, Callable
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials
 
@@ -23,12 +25,22 @@ from backend.app.schemas.api import (
 )
 from backend.app.schemas.user import ProfileUpdate, UserCreate
 from backend.app.services.application import CareerApplicationService
-from backend.app.services.ai_factory import check_ai_readiness
+from backend.app.services.ai_factory import check_ai_readiness, career_model_status, ai_services
 from backend.app.services.auth import AuthService
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api")
+_career_inference_lock = threading.Lock()
+
+
+@router.get('/models/readiness', tags=['system'])
+def model_readiness():
+    model_state = career_model_status()
+    if model_state != 'ready':
+        message = 'Model initialization failed; check server logs and deployment resources.' if model_state == 'failed' else 'Career model is preparing.'
+        return JSONResponse(status_code=503, content={'status': model_state, 'message': message}, headers={'Retry-After': '5'})
+    return {'status': model_state}
 
 
 def app_service(db: DatabaseSession) -> CareerApplicationService: return CareerApplicationService(db)
@@ -102,8 +114,19 @@ def update_profile(payload: ProfileUpdate, user: CurrentUser, db: DatabaseSessio
 
 @router.post("/career/predict", tags=["career"])
 async def career_predict(payload: CareerPredictRequest, user: CurrentUser, service: Service):
-    # Career Fit: SBERT encode + TensorFlow Keras inference.
-    return await _run_ai(lambda: service.predict_career(user, payload), timeout_seconds=55, operation_name="Career prediction")
+    if career_model_status() != 'ready':
+        return model_readiness()
+    def infer():
+        if not _career_inference_lock.acquire(blocking=False):
+            raise APIError(503, 'model_busy', 'The career model is busy. Please try again shortly.')
+        try:
+            return service._call_ai(lambda: ai_services()['career'].predict_role_confidence(payload.text, payload.experience_years, payload.salary_lpa, payload.top_n))
+        finally:
+            _career_inference_lock.release()
+    # Only pure inference runs in the timed worker; persistence occurs after it
+    # returns, so an abandoned thread never uses the request's DB session.
+    result = await _run_ai(infer, timeout_seconds=55, operation_name="Career prediction")
+    return service.save_career_prediction(user, payload, result)
 
 @router.get("/career/history", tags=["career"])
 def career_history(user: CurrentUser, service: Service): return serialize(service.career_history(user))

@@ -8,6 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils t
     && rm -rf /var/lib/apt/lists/*
 COPY requirements-production.txt ./
 RUN pip install --no-cache-dir -r requirements-production.txt && pip check
+COPY scripts/prefetch_sbert.py /tmp/prefetch_sbert.py
+RUN python /tmp/prefetch_sbert.py && rm /tmp/prefetch_sbert.py
+ENV SBERT_MODEL_PATH=/app/model-cache/sbert HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 COPY ai ./ai
 COPY backend ./backend
 COPY datasets ./datasets
