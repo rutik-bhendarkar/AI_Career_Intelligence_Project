@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import os
+from pathlib import Path
 import threading
 from functools import lru_cache
 
@@ -30,7 +32,12 @@ def check_ai_readiness() -> bool:
     """
     settings = AISettings.from_environment()
     required = ("career_model.keras", "label_encoder.pkl", "scaler.pkl", "sbert_model.txt")
-    return all((settings.model_dir / filename).is_file() for filename in required)
+    if not all((settings.model_dir / filename).is_file() for filename in required):
+        return False
+    onnx_dir = os.getenv('CAREER_ONNX_DIR')
+    if onnx_dir:
+        return all((Path(onnx_dir) / name).is_file() for name in ('career.onnx', 'sbert.onnx')) and (Path(os.getenv('SBERT_MODEL_PATH', '')) / 'tokenizer.json').is_file()
+    return True
 
 
 @lru_cache
