@@ -8,3 +8,4 @@ onnxruntime==1.21.1
 pytest>=8,<9
 scikit-learn==1.6.1
 numpy>=1.26,<2.1
+python-dotenv>=1,<2
