@@ -43,7 +43,16 @@ jobs:
           for i in $(seq 1 90); do if curl -fsS http://127.0.0.1:18000/api/health; then exit 0; fi; sleep 2; done
           docker logs career-ci
           exit 1
+      - name: Wait for offline model readiness
+        run: |
+          for i in $(seq 1 120); do if curl -fsS http://127.0.0.1:18000/api/models/readiness; then exit 0; fi; sleep 5; done
+          docker logs career-ci
+          exit 1
       - name: Real career and salary inference
-        run: docker run --rm -v "$PWD/scripts/production_smoke.py:/tmp/production_smoke.py:ro" -e PYTHONPATH=/app --entrypoint python career-api:ci /tmp/production_smoke.py
+        run: docker run --rm --network none -v "$PWD/scripts/production_smoke.py:/tmp/production_smoke.py:ro" -e PYTHONPATH=/app --entrypoint python career-api:ci /tmp/production_smoke.py
+      - name: Authenticated API predictions and memory
+        run: |
+          python scripts/api_inference_smoke.py
+          docker stats career-ci --no-stream
       - if: always()
         run: docker logs career-ci || true

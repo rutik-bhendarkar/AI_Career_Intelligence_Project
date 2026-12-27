@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Card, EmptyState, ErrorState, FileUpload, Input, LoadingState, ProgressBar, Textarea } from "@/components/ui";
 import { percent } from "@/lib/format";
 import { useResource } from "@/lib/use-resource";
 import { careerService } from "@/services/career-service";
 import { useAuth } from "@/lib/auth-context";
+import { buildApiUrl } from "@/lib/api-config";
 import type { CareerPredictionResult, ResumeParsed, SalaryEstimate } from "@/types/career";
 
 type CareerMode = "upload" | "manual";
@@ -18,6 +19,9 @@ export function CareerPage() {
   const [mode, setMode] = useState<CareerMode>("upload");
   const [result, setResult] = useState<CareerPredictionResult>();
   const [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const waitController = useRef<AbortController | null>(null);
+  useEffect(() => () => waitController.current?.abort(), []);
   const [salaryBusy, setSalaryBusy] = useState(false);
   const [salaryResult, setSalaryResult] = useState<SalaryEstimate>();
   const [error, setError] = useState<string>();
@@ -51,10 +55,28 @@ export function CareerPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (waitController.current) return;
+    const controller = new AbortController();
+    waitController.current = controller;
     const values = new FormData(event.currentTarget);
     setBusy(true);
     setError(undefined);
     try {
+      setPreparing(true);
+      while (true) {
+        const check = await fetch(buildApiUrl('/api/models/readiness'), { signal: controller.signal, cache: 'no-store' });
+        const readiness = await check.json();
+        if (check.ok && readiness.status === 'ready') break;
+        if (readiness.status === 'failed') throw new Error(readiness.message || 'AI model initialization failed.');
+        if (check.status !== 503) throw new Error('Could not check AI model readiness.');
+        if (controller.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        await new Promise<void>((resolve, reject) => {
+          const abort = () => { clearTimeout(timer); reject(new DOMException('Cancelled', 'AbortError')); };
+          const timer = setTimeout(() => { controller.signal.removeEventListener('abort', abort); resolve(); }, 5000);
+          controller.signal.addEventListener('abort', abort, { once: true });
+        });
+      }
+      setPreparing(false);
       const response = await careerService.predictCareer({
         text: String(values.get("summary") ?? ""),
         experience_years: Number(values.get("experience")),
@@ -64,8 +86,10 @@ export function CareerPage() {
       setResult(response);
       void history.refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Unable to generate a career prediction.");
+      if (!(reason instanceof Error && reason.name === 'AbortError')) setError(reason instanceof Error ? reason.message : "Unable to generate a career prediction.");
     } finally {
+      waitController.current = null;
+      setPreparing(false);
       setBusy(false);
     }
   }
@@ -216,6 +240,7 @@ export function CareerPage() {
               {busy ? "Analyze Career Fit..." : "Analyze Career Fit"}
               <span aria-hidden="true">→</span>
             </Button>
+            {preparing && <div role="status">Preparing AI model <Button type="button" variant="secondary" onClick={() => waitController.current?.abort()}>Cancel waiting</Button></div>}
           </form>
 
           {error && (

@@ -10,7 +10,7 @@ from ai.common.data import CareerDataRepository
 from ai.common.errors import InvalidInputError
 from ai.common.text import normalize_skill
 
-from .artifacts import CareerArtifacts
+from .artifacts import CareerArtifacts, stage
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +57,8 @@ class CareerRecommendationService:
             raise InvalidInputError("experience_years and salary_lpa must be numeric.") from exc
         import numpy as np
         encoder = self._artifacts.load_sentence_transformer()
-        started = time.perf_counter()
-        text_embedding = encoder.encode([text])[0]
-        logger.info("career_stage stage=embedding duration_ms=%.1f", (time.perf_counter() - started) * 1000)
+        with stage('embedding'):
+            text_embedding = encoder.encode([text])[0]
         scaler = self._artifacts.load_scaler()
         started = time.perf_counter()
         numeric_features_scaled = scaler.transform(np.array([[experience, salary]]))[0]

@@ -55,6 +55,49 @@ def ai_services() -> dict[str, object]:
 
 _warmup_lock = threading.Lock()
 _warmed = False
+_model_lock = threading.Lock()
+_model_state = 'uninitialized'
+
+
+def career_model_status() -> str:
+    with _model_lock:
+        return _model_state
+
+
+def start_career_warmup() -> None:
+    global _model_state
+    with _model_lock:
+        if _model_state != 'uninitialized':
+            return
+        _model_state = 'loading'
+    # Construct the cached service before starting the thread; the cached
+    # artifact registry is shared with requests in this single-worker process.
+    try:
+        career = ai_services()['career']
+    except Exception:
+        logger.exception('Career model service initialization failed')
+        with _model_lock:
+            _model_state = 'failed'
+        return
+
+    def load() -> None:
+        global _model_state
+        try:
+            warmup_ai_services()
+            artifacts = career._artifacts
+            artifacts.load_sentence_transformer()
+            artifacts.load_classifier()
+            artifacts.load_scaler()
+            artifacts.load_encoder()
+            state = 'ready'
+        except Exception:
+            logger.exception('Career model warmup failed')
+            state = 'failed'
+        with _model_lock:
+            _model_state = state
+        logger.info('career_model state=%s', state)
+
+    threading.Thread(target=load, name='career-model-warmup', daemon=True).start()
 
 
 def warmup_ai_services() -> None:

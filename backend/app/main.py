@@ -19,7 +19,7 @@ from backend.app.api.router import router
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.database import init_db
 from backend.app.core.errors import APIError, api_error_handler, unhandled_error_handler, validation_error_handler
-from backend.app.services.ai_factory import warmup_ai_services
+from backend.app.services.ai_factory import start_career_warmup
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +116,9 @@ async def lifespan(_: FastAPI):
             "retries will initialize the schema once MySQL becomes available."
         )
         db_task = asyncio.create_task(_retry_db_until_ready(settings))
-    # Warm cheap AI caches (CSV maps + tiny joblib artifacts) in a worker
-    # thread so the event loop is never blocked and first AI requests do not
-    # pay the cold-start cost inside the 15s frontend timeout window.
-    logger.info("Application startup: warming AI service caches in a worker thread.")
-    await run_in_threadpool(warmup_ai_services)
+    # Model initialization runs independently of API availability.
+    logger.info("Application startup: scheduling career model warmup.")
+    start_career_warmup()
     logger.info("Application startup: complete; accepting requests.")
     try:
         yield
