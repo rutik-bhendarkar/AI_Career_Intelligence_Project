@@ -13,7 +13,7 @@ class MentorService:
 
     @staticmethod
     def build_career_context(parsed_resume: dict[str, Any] | None = None, target_role: str = "", role_recommendations: list[dict[str, Any]] | None = None, skill_gap_result: dict[str, Any] | None = None, ats_report: dict[str, Any] | None = None, interview_readiness: dict[str, Any] | None = None, jd_match_report: dict[str, Any] | None = None) -> str:
-        context: list[str] = []
+        context: list[str] = [f"TARGET ROLE: {target_role}"] if target_role else []
         if parsed_resume:
             context += ["RESUME SUMMARY:", f"Name: {parsed_resume.get('name', '')}", f"Skills: {', '.join(parsed_resume.get('skills', [])) if isinstance(parsed_resume.get('skills', []), list) else parsed_resume.get('skills', '')}", f"Education: {parsed_resume.get('education', '')}", f"Experience: {parsed_resume.get('experience', '')}", f"Projects: {str(parsed_resume.get('sections', {}).get('projects', ''))[:1000]}", ""]
         if role_recommendations: context += ["TOP ROLE RECOMMENDATIONS:", "\n".join(str(row) for row in role_recommendations), ""]

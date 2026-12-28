@@ -56,5 +56,5 @@ npm run build
 - `DATABASE_URL is required`: configure `backend/.env` or the process environment.
 - `JWT_SECRET_KEY is required`: replace the example placeholder with a private value.
 - `ai_capability_unavailable`: verify the required artifact exists under `models/` and the Python dependency is installed.
-- Salary prediction `503`: the trusted `salary_predictor_xgb.pkl` artifact is not currently included.
+- Salary prediction is retired; previously stored records and model artifacts are not deleted.
 - Frontend API configuration error: set `NEXT_PUBLIC_API_URL` before building or running Next.js.

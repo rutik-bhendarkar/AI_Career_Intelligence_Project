@@ -21,7 +21,7 @@ from backend.app.schemas.api import (
     CareerPathRequest, CareerPredictRequest, CourseRecommendRequest, GoalCreateRequest,
     GoalProgressRequest, GoalUpdateRequest, InterviewEvaluateRequest, InterviewQuestionsRequest,
     JDMatchRequest, LoginRequest, MentorChatRequest, ResumeAnalyzeRequest,
-    RoadmapGenerateRequest, RoadmapProgressRequest, SalaryPredictRequest, SkillAnalyzeRequest, SnapshotRequest,
+    RoadmapGenerateRequest, RoadmapProgressRequest, SkillAnalyzeRequest, SnapshotRequest,
 )
 from backend.app.schemas.user import ProfileUpdate, UserCreate
 from backend.app.services.application import CareerApplicationService
@@ -120,12 +120,14 @@ async def career_predict(payload: CareerPredictRequest, user: CurrentUser, servi
         if not _career_inference_lock.acquire(blocking=False):
             raise APIError(503, 'model_busy', 'The career model is busy. Please try again shortly.')
         try:
-            return service._call_ai(lambda: ai_services()['career'].predict_role_confidence(payload.text, payload.experience_years, payload.salary_lpa, payload.top_n))
+            return service._call_ai(lambda: ai_services()['career_match'].match(payload.text, payload.experience_years, payload.top_n))
         finally:
             _career_inference_lock.release()
     # Only pure inference runs in the timed worker; persistence occurs after it
     # returns, so an abandoned thread never uses the request's DB session.
     result = await _run_ai(infer, timeout_seconds=55, operation_name="Career prediction")
+    if result['evidence_status'] == 'insufficient':
+        return result
     return service.save_career_prediction(user, payload, result)
 
 @router.get("/career/history", tags=["career"])
@@ -140,10 +142,6 @@ def skills_analyze(payload: SkillAnalyzeRequest, user: CurrentUser, service: Ser
 
 @router.get("/skills/history", tags=["skills"])
 def skills_history(user: CurrentUser, service: Service): return serialize(service.skill_history(user))
-
-
-@router.post("/salary/predict", tags=["salary"])
-def salary_predict(payload: SalaryPredictRequest, user: CurrentUser, service: Service): return service.predict_salary(user, payload)
 
 
 @router.post("/courses/recommend", tags=["learning"])

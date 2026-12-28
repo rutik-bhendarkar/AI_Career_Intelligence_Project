@@ -18,26 +18,14 @@ class LoginRequest(APIModel):
 
 
 class CareerPredictRequest(APIModel):
-    text: str = Field(min_length=1, max_length=20000)
+    text: str = Field(max_length=20000)
     experience_years: float = Field(ge=0, le=80)
-    salary_lpa: float = Field(ge=0, le=10000)
-    top_n: int = Field(default=3, ge=1, le=10)
+    top_n: int = Field(default=5, ge=1, le=5)
 
 
 class SkillAnalyzeRequest(APIModel):
     target_role: str = Field(min_length=1, max_length=150)
     skills: str | list[str] = Field(min_length=1)
-
-
-class SalaryPredictRequest(APIModel):
-    work_year: int = Field(ge=2000, le=2100)
-    experience_level: str = Field(min_length=1, max_length=10)
-    employment_type: str = Field(min_length=1, max_length=10)
-    job_title: str = Field(min_length=1, max_length=150)
-    employee_residence: str = Field(min_length=1, max_length=10)
-    remote_ratio: float = Field(ge=0, le=100)
-    company_location: str = Field(min_length=1, max_length=10)
-    company_size: str = Field(min_length=1, max_length=10)
 
 
 class CourseRecommendRequest(APIModel):

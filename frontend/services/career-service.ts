@@ -1,13 +1,12 @@
 import { ApiError, apiClient } from "./api-client";
 import { authStorage } from "@/lib/auth-storage";
 import { getApiUrl } from "@/lib/api-config";
-import type { CareerHealth, CareerPrediction, CareerPredictionResult, CourseRecommendation, CourseResult, Goal, InterviewEvaluation, InterviewPack, InterviewSession, MentorConversation, Resume, ResumeAnalysis, ResumeUploadResult, Roadmap, RoadmapResult, SalaryEstimate, SkillAnalysisResult, SkillHistory } from "@/types/career";
+import type { CareerHealth, CareerPrediction, CareerPredictionResult, CourseRecommendation, CourseResult, Goal, InterviewEvaluation, InterviewPack, InterviewSession, MentorConversation, Resume, ResumeAnalysis, ResumeUploadResult, Roadmap, RoadmapResult, SkillAnalysisResult, SkillHistory } from "@/types/career";
 import type { ProfileUpdate, UserProfile } from "@/types/auth";
 
 export const careerService = {
-  // Heavy ML endpoints (SBERT + TensorFlow cold start on Railway) legitimately
-  // need longer than the 15s default; the backend bounds them at ~55s.
-  predictCareer(payload: { text: string; experience_years: number; salary_lpa: number; top_n?: number }) { return apiClient<CareerPredictionResult>("/api/career/predict", { method: "POST", body: payload, timeoutMs: 60000 }); },
+  // Semantic analysis can exceed the default timeout; the backend bounds inference.
+  predictCareer(payload: { text: string; experience_years: number; top_n?: number }) { return apiClient<CareerPredictionResult>("/api/career/predict", { method: "POST", body: payload, timeoutMs: 60000 }); },
   careerHistory() { return apiClient<CareerPrediction[]>("/api/career/history"); },
   careerPath(payload: { start_role: string; target_role: string }) { return apiClient<{ path: string[]; [key: string]: unknown }>("/api/career/path", { method: "POST", body: payload }); },
   analyzeSkills(payload: { target_role: string; skills: string }) { return apiClient<SkillAnalysisResult>("/api/skills/analyze", { method: "POST", body: payload }); },
@@ -50,7 +49,6 @@ export const careerService = {
   interviewQuestions(payload: { target_role: string; skills?: string }) { return apiClient<InterviewPack>("/api/interview/questions", { method: "POST", body: payload, timeoutMs: 60000 }); },
   evaluateInterview(payload: { session_id: number; question_id: number; answer_text: string }) { return apiClient<InterviewEvaluation>("/api/interview/evaluate", { method: "POST", body: payload }); },
   interviewHistory() { return apiClient<InterviewSession[]>("/api/interview/history"); },
-  predictSalary(payload: { work_year: number; experience_level: string; employment_type: string; job_title: string; employee_residence: string; remote_ratio: number; company_location: string; company_size: string }) { return apiClient<SalaryEstimate & { prediction_id: number }>("/api/salary/predict", { method: "POST", body: payload }); },
   careerHealth() { return apiClient<CareerHealth>("/api/career-health"); },
   careerTwin() { return apiClient<Record<string, unknown>>("/api/career-twin"); },
   createSnapshot(note?: string) { return apiClient<Record<string, unknown>>("/api/career-twin/snapshot", { method: "POST", body: { note: note || undefined } }); },

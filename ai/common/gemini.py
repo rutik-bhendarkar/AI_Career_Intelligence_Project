@@ -41,8 +41,23 @@ class GeminiClient:
             max_output_tokens=max_output_tokens,
             system_instruction=system_instruction or None,
         )
-        response = client.models.generate_content(model=self._settings.gemini_model_name, contents=prompt, config=config)
-        return (response.text or "").strip()
+        try:
+            response = client.models.generate_content(model=self._settings.gemini_model_name, contents=prompt, config=config)
+            text = (response.text or "").strip()
+        except Exception as exc:
+            status = getattr(exc, 'code', None) or getattr(exc, 'status_code', None)
+            if status in (401, 403):
+                message = 'The AI provider rejected its credentials. Contact the administrator.'
+            elif status == 404:
+                message = 'The configured AI model is unavailable. Contact the administrator.'
+            elif status == 429:
+                message = 'The AI provider is rate limited or out of quota. Try again later.'
+            else:
+                message = 'The AI provider could not complete the request. Please try again later.'
+            raise DependencyUnavailableError(message) from None
+        if not text:
+            raise DependencyUnavailableError('The AI provider returned an empty response. Please try again.')
+        return text
 
     def json(self, prompt: str, system_instruction: str = "", temperature: float = 0.2, max_output_tokens: int = 1800) -> dict[str, Any]:
         client, types = self._get_client()

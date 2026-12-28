@@ -31,6 +31,11 @@ def test_from_environment_without_gemini_api_key(monkeypatch: pytest.MonkeyPatch
     assert AISettings.from_environment().gemini_api_key is None
 
 
+def test_mentor_context_includes_target_role() -> None:
+    from ai.mentor.service import MentorService
+    assert 'Data Scientist' in MentorService.build_career_context(target_role='Data Scientist')
+
+
 def test_from_environment_loads_gemini_api_key_from_dot_env_file(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

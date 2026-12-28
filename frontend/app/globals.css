@@ -147,6 +147,9 @@ button, input, select, textarea { font: inherit; }
 .career-progress { margin-top: 0.7rem; }
 .career-progress > div:last-child { height: 0.65rem; overflow: hidden; border-radius: 999px; background: rgb(var(--surface)); border: 1px solid rgb(var(--border)); }
 .career-progress > div:last-child > div { border-radius: 999px; background: linear-gradient(90deg, rgb(var(--primary)), rgb(var(--accent))); }
+.career-progress-high > div:last-child > div { background: #15803d; }
+.career-progress-medium > div:last-child > div { background: #b45309; }
+.career-progress-low > div:last-child > div { background: #b91c1c; }
 .career-empty-state { display: flex; min-height: 17rem; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem; text-align: center; }
 .career-empty-state.small { min-height: 12rem; }
 .career-empty-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 14px; background: rgb(var(--primary) / 0.1); color: rgb(var(--primary)); }

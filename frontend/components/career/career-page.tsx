@@ -8,7 +8,7 @@ import { useResource } from "@/lib/use-resource";
 import { careerService } from "@/services/career-service";
 import { useAuth } from "@/lib/auth-context";
 import { buildApiUrl } from "@/lib/api-config";
-import type { CareerPredictionResult, ResumeParsed, SalaryEstimate } from "@/types/career";
+import type { CareerPredictionResult, ResumeParsed } from "@/types/career";
 
 type CareerMode = "upload" | "manual";
 
@@ -22,8 +22,6 @@ export function CareerPage() {
   const [preparing, setPreparing] = useState(false);
   const waitController = useRef<AbortController | null>(null);
   useEffect(() => () => waitController.current?.abort(), []);
-  const [salaryBusy, setSalaryBusy] = useState(false);
-  const [salaryResult, setSalaryResult] = useState<SalaryEstimate>();
   const [error, setError] = useState<string>();
   const [uploaded, setUploaded] = useState<string>();
   const [summary, setSummary] = useState("");
@@ -35,7 +33,7 @@ export function CareerPage() {
     const sections = parsed.sections ?? {};
     const text = parsed.raw_text ?? [parsed.skills?.join(", "), sections.projects, sections.experience, sections.education].filter(Boolean).join("\n");
     setSummary(text);
-    const match = String(parsed.experience ?? "").match(/(\d+(?:\.\d+)?)/);
+    const match = String(parsed.experience ?? "").match(/(\d+(?:\.\d+)?)\s*\+?\s*years?\s+(?:of\s+)?(?:professional|work|industry)\s+experience/i);
     if (match) setExperience(match[1]);
   }
 
@@ -80,7 +78,6 @@ export function CareerPage() {
       const response = await careerService.predictCareer({
         text: String(values.get("summary") ?? ""),
         experience_years: Number(values.get("experience")),
-        salary_lpa: Number(values.get("salary")),
         top_n: 5,
       });
       setResult(response);
@@ -103,30 +100,6 @@ export function CareerPage() {
       setUploaded(response.duplicate ? "Resume context loaded from your saved file." : `Resume parsed. Review the prefilled career context before analysis.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Resume upload failed. Please try again.");
-    }
-  }
-
-  async function predictSalary(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    setSalaryBusy(true);
-    setError(undefined);
-    try {
-      const response = await careerService.predictSalary({
-        work_year: new Date().getFullYear(),
-        experience_level: String(values.get("experience_level")),
-        employment_type: "FT",
-        job_title: String(values.get("job_title")),
-        employee_residence: String(values.get("residence")),
-        remote_ratio: Number(values.get("remote_ratio")),
-        company_location: String(values.get("location")),
-        company_size: String(values.get("company_size")),
-      });
-      setSalaryResult(response);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Salary prediction failed.");
-    } finally {
-      setSalaryBusy(false);
     }
   }
 
@@ -202,13 +175,14 @@ export function CareerPage() {
                 onChange={(event) => setSummary(event.target.value)}
                 required
                 maxLength={20000}
-                placeholder="Describe your experience, projects, tools, and skills."
+                placeholder="Education: Final-year B.Tech student. Technical skills: Python, SQL, Pandas and Scikit-learn. Projects: Built and evaluated an ML application using FastAPI and MySQL. Experience: Fresher with academic projects."
               />
+              <span className="text-xs text-muted">Describe your technical skills, tools, projects, academic background, internships, certifications and job responsibilities. Include examples of how you applied your skills.</span>
             </label>
 
             <div className="career-meta-grid">
               <label className="form-label">
-                Years of experience
+                Years of professional experience
                 <Input
                   className="mt-1.5"
                   name="experience"
@@ -218,19 +192,6 @@ export function CareerPage() {
                   step="0.5"
                   value={experience}
                   onChange={(event) => setExperience(event.target.value)}
-                  required
-                />
-              </label>
-              <label className="form-label">
-                Expected salary (LPA)
-                <Input
-                  className="mt-1.5"
-                  name="salary"
-                  type="number"
-                  min="0"
-                  max="10000"
-                  step="0.1"
-                  defaultValue="0"
                   required
                 />
               </label>
@@ -255,7 +216,7 @@ export function CareerPage() {
             <div>
               <p className="section-kicker">AI recommendations</p>
               <h2 className="section-title">Top Career Matches</h2>
-              <p className="section-description">Your returned recommendations, ranked by model confidence.</p>
+              <p className="section-description">Evidence-based compatibility estimates, not hiring probabilities.</p>
             </div>
             <span className="status-pill">Live analysis</span>
           </div>
@@ -264,13 +225,14 @@ export function CareerPage() {
             <div className="career-results-state">
               <LoadingState label="Analyzing your career context" />
             </div>
-          ) : result ? (
+          ) : result?.evidence_status === 'insufficient' ? <EmptyState title="Insufficient evidence" description={result.message || 'Add technical skills and examples of your work.'} /> : result && result.top_score != null ? (
             <div className="career-results-body">
+              {result.evidence_status === 'limited' && <p role="status" className="text-sm text-muted">{result.message}</p>}
               <div className="career-recommendation">
                 <div>
-                  <p className="career-detail-label">Top ML prediction</p>
+                  <p className="career-detail-label">Best Career Match</p>
                   <p className="career-top-role">{result.top_role}</p>
-                  <p className="mt-1 text-xs text-muted">Confidence estimates class probability, not job readiness or hiring likelihood.</p>
+                  <p className="mt-1 text-xs text-muted">Career Compatibility Score · {result.scoring_version}</p>
                 </div>
                 <strong>{percent(result.top_score)}</strong>
               </div>
@@ -282,7 +244,11 @@ export function CareerPage() {
                       <p className="career-match-name">{prediction.role}</p>
                       <Badge>{prediction.category}</Badge>
                     </div>
-                    <ProgressBar className="career-progress" value={prediction.confidence} label={`${percent(prediction.confidence)} match`} />
+                    <ProgressBar className={`career-progress ${prediction.score >= 80 ? 'career-progress-high' : prediction.score >= 50 ? 'career-progress-medium' : 'career-progress-low'}`} value={prediction.score} label="Career Compatibility Score" />
+                    <p className="mt-2 text-xs">Matched: {prediction.matched_skills.join(', ') || 'None identified'}</p>
+                    <p className="mt-1 text-xs">Missing: {prediction.missing_required_skills.join(', ') || 'None identified'}</p>
+                    <p className="mt-1 text-xs">{prediction.explanation}</p>
+                    <details className="mt-2 text-xs"><summary>Score breakdown and next steps</summary><p>{Object.entries(prediction.score_breakdown).map(([name, value]) => `${name}: ${value}%`).join(' · ')}</p><p>Weights: skills 40%, semantic 30%, project evidence 20%, experience 10%; score caps apply when evidence is missing.</p><p>Priority skills missing: {prediction.critical_missing_skills.join(', ') || 'None'}</p><p>{prediction.experience_suitability}</p><p>Preferred skills: {prediction.missing_preferred_skills.join(', ') || 'None identified'}</p><p>{prediction.next_steps.join(' ')}</p>{prediction.project_evidence.map((line, index) => <p key={index}>{line}</p>)}</details>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Button variant={selectedRoles.includes(prediction.role) ? "secondary" : "ghost"} className="text-xs" onClick={() => toggleCompare(prediction.role)} aria-pressed={selectedRoles.includes(prediction.role)}>
                         {selectedRoles.includes(prediction.role) ? "Added to compare" : "Compare"}
@@ -298,8 +264,8 @@ export function CareerPage() {
               </div>
               {selectedRoles.length > 0 && (
                 <section className="mt-5 rounded-xl border border-border bg-surface-muted p-4" aria-label="Selected roles comparison">
-                  <div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold">Compare selected roles</h3><p className="text-xs text-muted">Up to three roles. Only model confidence is currently comparable.</p></div><Button variant="ghost" className="text-xs" onClick={() => setSelectedRoles([])}>Clear</Button></div>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-3">{selectedRoles.map((role) => { const row = result.predictions.find((item) => item.role === role); return <div key={role} className="rounded-lg border border-border bg-surface p-3"><p className="font-semibold text-sm">{role}</p><p className="mt-1 text-xs text-muted">ML confidence</p><p className="text-lg font-bold">{row ? percent(row.confidence) : "N/A"}</p></div>; })}</div>
+                  <div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold">Compare selected roles</h3><p className="text-xs text-muted">Up to three roles.</p></div><Button variant="ghost" className="text-xs" onClick={() => setSelectedRoles([])}>Clear</Button></div>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-3">{selectedRoles.map((role) => { const row = result.predictions.find((item) => item.role === role); return <div key={role} className="rounded-lg border border-border bg-surface p-3"><p className="font-semibold text-sm">{role}</p><p className="mt-1 text-xs text-muted">Compatibility</p><p className="text-lg font-bold">{row ? percent(row.score) : "N/A"}</p></div>; })}</div>
                 </section>
               )}
             </div>
@@ -314,45 +280,7 @@ export function CareerPage() {
       </div>
 
       <div className="career-lower-grid">
-        <Card className="career-salary-card">
-          <div className="career-card-heading compact">
-            <div>
-              <p className="section-kicker">Financial outlook</p>
-              <h2 className="section-title">Salary prediction</h2>
-              <p className="section-description">Use the connected salary model for an estimate.</p>
-            </div>
-          </div>
-
-          <form className="career-salary-form" onSubmit={predictSalary}>
-            <Input name="job_title" required placeholder="Job title" aria-label="Job title" />
-            <Input name="residence" required maxLength={10} placeholder="Residence (e.g. IN)" aria-label="Residence" />
-            <select className="form-select" name="experience_level" defaultValue="MI" aria-label="Experience level">
-              <option value="EN">Entry</option>
-              <option value="MI">Mid</option>
-              <option value="SE">Senior</option>
-              <option value="EX">Executive</option>
-            </select>
-            <Input name="location" required maxLength={10} placeholder="Company location" aria-label="Company location" />
-            <Input name="remote_ratio" type="number" min="0" max="100" defaultValue="0" required placeholder="Remote ratio" aria-label="Remote ratio" />
-            <select className="form-select" name="company_size" defaultValue="M" aria-label="Company size">
-              <option value="S">Small</option>
-              <option value="M">Medium</option>
-              <option value="L">Large</option>
-            </select>
-            <Button className="career-salary-button" type="submit" disabled={salaryBusy}>
-              {salaryBusy ? "Predicting..." : "Predict Salary"}
-            </Button>
-          </form>
-
-          {salaryResult != null && (
-            <div className="career-salary-result" role="status">
-              <span className="career-salary-label">Predicted annual salary</span>
-              <strong>${salaryResult.predicted_salary_usd.toLocaleString("en-US")}</strong>
-              {salaryResult.estimated_range_usd && <span className="mt-1 text-xs text-muted">Estimated range: ${salaryResult.estimated_range_usd[0].toLocaleString("en-US")} – ${salaryResult.estimated_range_usd[1].toLocaleString("en-US")}</span>}
-              <p className="mt-2 text-xs text-muted">{salaryResult.disclaimer}{salaryResult.dataset_period ? ` Dataset period: ${salaryResult.dataset_period}.` : ""}</p>
-            </div>
-          )}
-        </Card>
+        <Card><h2 className="section-title">Career insights</h2><p className="mt-2 text-sm text-muted">Compare matched and missing skills, then use your projects to demonstrate what you have applied. Scores are advisory and reflect the available synthetic role data.</p></Card>
 
         <Card className="career-history-card">
           <div className="career-card-heading compact">
@@ -375,7 +303,7 @@ export function CareerPage() {
                   <div className="career-history-top">
                     <p className="career-history-role">{item.predicted_role}</p>
                     <span className="career-history-score">
-                      {item.confidence_score != null ? percent(item.confidence_score * 100) : "N/A"}
+                      {item.prediction_data?.scoring_version === 'hybrid-role-coverage-v1' && item.prediction_data.top_score != null ? `${percent(item.prediction_data.top_score)} compatibility` : item.confidence_score != null ? `${percent(item.confidence_score * 100)} legacy classifier probability` : "Unavailable"}
                     </span>
                   </div>
                   <p className="career-history-meta">

@@ -17,7 +17,7 @@ User data and analysis history belong in MySQL. Trained models and datasets rema
 
 Career prediction, skill analysis, course recommendations, roadmap generation, career paths, resume parsing/analysis, ATS analysis, job-description matching, interview question generation/readiness, explainability, career snapshots, and mentor integration are implemented where their required dependencies and configuration are available.
 
-Salary inference is unavailable until the trusted `models/salary_predictor_xgb.pkl` artifact is recovered. Interview answer evaluation is not part of the recovered source implementation and is intentionally not presented as an available UI action.
+Salary prediction is retired; historical records and artifacts are preserved. Career compatibility estimates are advisory and use a versioned, evidence-based heuristic over the project's synthetic role dataset.
 
 ## Setup
 
