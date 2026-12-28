@@ -22,7 +22,7 @@ def test_loading_prediction_is_not_started(monkeypatch):
     with TestClient(create_app()) as client:
         client.post('/api/auth/register', json={'email': 'readiness@example.com', 'password': 'secure-password', 'full_name': 'Readiness'})
         token = client.post('/api/auth/login', json={'email': 'readiness@example.com', 'password': 'secure-password'}).json()['access_token']
-        response = client.post('/api/career/predict', headers={'Authorization': f'Bearer {token}'}, json={'text': 'Python', 'experience_years': 1, 'salary_lpa': 5})
+        response = client.post('/api/career/predict', headers={'Authorization': f'Bearer {token}'}, json={'text': 'Python', 'experience_years': 1})
         assert response.status_code == 503
         assert response.json()['status'] == 'loading'
         assert client.get('/api/career/history', headers={'Authorization': f'Bearer {token}'}).json() == []
@@ -40,6 +40,6 @@ def test_timed_out_inference_does_not_save_prediction(monkeypatch):
         client.post('/api/auth/register', json={'email': 'timeout@example.com', 'password': 'secure-password', 'full_name': 'Timeout'})
         token = client.post('/api/auth/login', json={'email': 'timeout@example.com', 'password': 'secure-password'}).json()['access_token']
         headers = {'Authorization': f'Bearer {token}'}
-        response = client.post('/api/career/predict', headers=headers, json={'text': 'Python', 'experience_years': 1, 'salary_lpa': 5})
+        response = client.post('/api/career/predict', headers=headers, json={'text': 'Python', 'experience_years': 1})
         assert response.status_code == 504
         assert client.get('/api/career/history', headers=headers).json() == []

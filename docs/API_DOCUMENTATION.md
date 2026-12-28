@@ -18,7 +18,7 @@ The API is served by FastAPI under the `/api` prefix. Protected endpoints requir
 - `POST /api/career/path`
 - `POST /api/skills/analyze`
 - `GET /api/skills/history`
-- `POST /api/salary/predict` (requires the missing trusted salary artifact)
+- Salary prediction has been retired. Existing historical records and artifacts are retained.
 - `POST /api/courses/recommend`
 - `GET /api/courses/recommendations`
 - `POST /api/roadmap/generate`

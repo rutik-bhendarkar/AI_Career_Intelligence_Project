@@ -48,7 +48,7 @@ jobs:
           for i in $(seq 1 120); do if curl -fsS http://127.0.0.1:18000/api/models/readiness; then exit 0; fi; sleep 5; done
           docker logs career-ci
           exit 1
-      - name: Real career and salary inference
+      - name: Real legacy classifier inference
         run: docker run --rm --network none -v "$PWD/scripts/production_smoke.py:/tmp/production_smoke.py:ro" -e PYTHONPATH=/app --entrypoint python career-api:ci /tmp/production_smoke.py
       - name: Authenticated API predictions and memory
         run: |

@@ -21,14 +21,14 @@ from backend.app.models import (
     CareerGoal, CareerHealth, CareerPrediction, CareerRoadmap, CareerSnapshot,
     CourseRecommendation, GoalProgress, InterviewQuestion, InterviewResult,
     InterviewSession, MentorConversation, Profile, Report, Resume, RoadmapProgress,
-    SalaryPrediction, SkillGap, SkillHistory, User,
+    SkillGap, SkillHistory, User,
 )
 from backend.app.schemas import ProfileUpdate
 from backend.app.schemas.api import (
     CareerPathRequest, CareerPredictRequest, CourseRecommendRequest, GoalCreateRequest,
     GoalProgressRequest, GoalUpdateRequest, InterviewEvaluateRequest, InterviewQuestionsRequest,
     JDMatchRequest, MentorChatRequest, RoadmapGenerateRequest, RoadmapProgressRequest,
-    SalaryPredictRequest, SkillAnalyzeRequest,
+    SkillAnalyzeRequest,
 )
 from .ai_factory import ai_services
 
@@ -69,13 +69,15 @@ class CareerApplicationService:
         return result
 
     def predict_career(self, user: User, payload: CareerPredictRequest) -> dict[str, Any]:
-        result = self._call_ai(lambda: self._ai("career").predict_role_confidence(payload.text, payload.experience_years, payload.salary_lpa, payload.top_n))
+        result = self._call_ai(lambda: self._ai("career_match").match(payload.text, payload.experience_years, payload.top_n))
+        if result['evidence_status'] == 'insufficient':
+            return result
         return self.save_career_prediction(user, payload, result)
 
     def save_career_prediction(self, user: User, payload: CareerPredictRequest, result: dict[str, Any]) -> dict[str, Any]:
         prediction = CareerPrediction(
-            user=user, predicted_role=result["top_role"], confidence_score=result["top_score"] / 100,
-            model_version="recovered-career-dnn", input_data=payload.model_dump(), prediction_data=result, generated_at=_now(),
+            user=user, predicted_role=result["top_role"], confidence_score=None,
+            model_version=result['scoring_version'], input_data=payload.model_dump(), prediction_data=result, generated_at=_now(),
         )
         self.db.add(prediction)
         self.db.flush()
@@ -97,13 +99,6 @@ class CareerApplicationService:
 
     def skill_history(self, user: User) -> list[SkillHistory]:
         return list(self.db.scalars(select(SkillHistory).where(SkillHistory.user_id == user.id).order_by(desc(SkillHistory.recorded_at))))
-
-    def predict_salary(self, user: User, payload: SalaryPredictRequest) -> dict[str, Any]:
-        result = self._call_ai(lambda: self._ai("salary").predict_salary(**payload.model_dump()))
-        prediction = SalaryPrediction(user=user, target_role=payload.job_title, location=payload.company_location, predicted_median=result["predicted_salary_usd"], confidence_score=None, model_version=str(result.get("model_version") or "salary-historical-v1"), generated_at=_now())
-        self.db.add(prediction)
-        self.db.flush()
-        return {"prediction_id": prediction.id, **result}
 
     def recommend_courses(self, user: User, payload: CourseRecommendRequest) -> list[dict[str, Any]]:
         rows = self._call_ai(lambda: self._ai("courses").recommend_courses(payload.target_role, payload.skills, payload.missing_skills, payload.desired_difficulty, payload.top_n))

@@ -129,10 +129,24 @@ export function MentorPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => {
+    setConversationId(user?.id ? window.localStorage.getItem(`mentor.active.${user.id}`) || undefined : undefined);
+    setPendingUser(null);
+    setDraft("");
+  }, [user?.id]);
+
   const history = useResource(useCallback(() => careerService.mentorHistory(conversationId), [conversationId]));
+  const allHistory = useResource(useCallback(() => careerService.mentorHistory(), []));
+  const conversations = useMemo(() => {
+    const grouped = new Map<string, MentorConversation>();
+    for (const message of allHistory.data ?? []) {
+      if (!grouped.has(message.conversation_id) && message.role === "user") grouped.set(message.conversation_id, message);
+    }
+    return [...grouped.values()];
+  }, [allHistory.data]);
 
   const serverMessages = useMemo<ChatMessage[]>(() => {
-    const rows = (history.data ?? []).filter((item) => !conversationId || item.conversation_id === conversationId);
+    const rows = conversationId ? (history.data ?? []).filter((item) => item.conversation_id === conversationId) : [];
     return [...rows]
       .sort((a, b) => String(a.sent_at ?? "").localeCompare(String(b.sent_at ?? "")))
       .map((item) => ({
@@ -161,21 +175,17 @@ export function MentorPage() {
   const startNewChat = useCallback(() => {
     abortRef.current?.abort();
     setConversationId(undefined);
+    if (user?.id) window.localStorage.removeItem(`mentor.active.${user.id}`);
     setPendingUser(null);
     setDraft("");
     setError(undefined);
     setBusy(false);
     abortRef.current = null;
-  }, []);
+  }, [user?.id]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
   }, []);
-
-  const handleRetry = useCallback(() => {
-    setError(undefined);
-    void history.refresh();
-  }, [history]);
 
   const send = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
@@ -198,8 +208,11 @@ export function MentorPage() {
         );
         if (controller.signal.aborted) return;
         setConversationId(result.conversation_id);
+        if (user?.id) window.localStorage.setItem(`mentor.active.${user.id}`, result.conversation_id);
+        void allHistory.refresh();
         await history.refresh();
       } catch (reason) {
+        if (abortRef.current === controller) setDraft((current) => current || message);
         if (controller.signal.aborted) {
           // User-initiated stop: keep the user message visible and clear the busy state.
           setBusy(false);
@@ -215,7 +228,7 @@ export function MentorPage() {
         }
       }
     },
-    [busy, draft, conversationId, activeRole, history]
+    [busy, draft, conversationId, activeRole, history, allHistory, user?.id]
   );
 
   const handleKeyDown = useCallback(
@@ -269,14 +282,19 @@ export function MentorPage() {
           </div>
         }
       />
-      <div className="flex flex-col gap-3">
+      <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <aside className="rounded-xl border border-border bg-surface p-3" aria-label="Conversation history">
+          <h2 className="mb-3 font-semibold">Recent conversations</h2>
+          {allHistory.error && <ErrorState description={allHistory.error} onRetry={allHistory.refresh} />}
+          {!allHistory.loading && !allHistory.error && conversations.length === 0 && <p className="text-sm text-muted">No saved conversations yet.</p>}
+          <div className="flex flex-col gap-2">{conversations.map((item) => <Button key={item.conversation_id} variant={conversationId === item.conversation_id ? "secondary" : "ghost"} onClick={() => { setConversationId(item.conversation_id); if (user?.id) window.localStorage.setItem(`mentor.active.${user.id}`, item.conversation_id); setPendingUser(null); setError(undefined); }} disabled={busy} aria-pressed={conversationId === item.conversation_id}>{item.content.slice(0, 60)}</Button>)}</div>
+        </aside>
+        <div className="flex min-w-0 flex-col gap-3">
         <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 py-2">
           {history.loading ? (
             <div className="flex flex-col items-center justify-center pt-10">
               <LoadingState label="Loading conversation" />
             </div>
-          ) : error && messages.length === 0 ? (
-            <ErrorState title="Mentor chat failed" description={error} onRetry={handleRetry} />
           ) : welcome ? (
             <EmptyState
               title="New conversation"
@@ -392,10 +410,11 @@ export function MentorPage() {
           </form>
           {error && (
             <div className="mt-3">
-              <ErrorState title="Mentor chat failed" description={error} onRetry={handleRetry} />
+              <ErrorState title="Mentor chat failed" description={error} />
             </div>
           )}
         </Card>
+        </div>
       </div>
     </>
   );
